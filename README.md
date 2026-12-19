@@ -55,7 +55,12 @@ north-west when you line up on runway 09.
   (descent rate, attitude, centreline) recorded in a delivery ledger.
 - **Screenshot-first HUD**: huge ALT / SPD / HDG numerals with scrolling
   tapes, compass strip, next-ring banner with distance and bearing arrow,
-  route-chart minimap, and a readable flight-log ledger.
+  a mail-route mission list with checkmarks, a systems panel (throttle,
+  RPM, fuel, gear/flaps, damage bars), route-chart minimap, a readable
+  flight-log ledger, and a key-cap control bar.
+- **Delivery report**: after landing, a flight-recorder graph of altitude
+  and speed, a grade stamp, a pay-and-repairs ledger in credits, an
+  airframe report, and achievements for a clean round.
 - **Sound**: rotary engine putter tied to RPM, wind rush tied to airspeed,
   ring chimes and touchdown thuds — all synthesised with WebAudio.
 

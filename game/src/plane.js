@@ -30,11 +30,11 @@ function roundel(ctx, x, y, r) {
 }
 
 // One tapered wing half-pair with rib stitching and a warm dawn rim.
-function wing(ctx, cx, cy, span, chord, dihedral, sweep, top) {
+function wing(ctx, cx, cy, span, chord, dihedral, sweep, top, deflect) {
   const hs = span / 2, tipY = cy - dihedral;
   const g = ctx.createLinearGradient(0, cy - chord, 0, cy + chord);
   if (top) { g.addColorStop(0, LINEN_HI); g.addColorStop(0.55, LINEN); g.addColorStop(1, LINEN_LO); }
-  else { g.addColorStop(0, LINEN); g.addColorStop(1, '#a97e4e'); }
+  else { g.addColorStop(0, '#d9b57e'); g.addColorStop(0.6, '#b98d55'); g.addColorStop(1, '#7d5a34'); }
   // left and right panels
   for (const s of [-1, 1]) {
     poly(ctx, [
@@ -44,25 +44,39 @@ function wing(ctx, cx, cy, span, chord, dihedral, sweep, top) {
       [cx + s * hs * 0.965, tipY + chord * 0.34 + sweep],
       [cx + s * span * 0.035, cy + chord * 0.52],
     ], g, 'rgba(90,55,25,0.55)', 2);
-    // rib stitching
-    ctx.strokeStyle = 'rgba(140,100,55,0.35)'; ctx.lineWidth = 1.4;
-    for (let i = 1; i <= 7; i++) {
-      const f = i / 8, x = cx + s * hs * f;
+    // rib stitching: sun catches each rib, shadow falls just behind it —
+    // canvas-and-wire, not a flat sheet
+    for (let i = 1; i <= 11; i++) {
+      const f = i / 12, x = cx + s * hs * f;
       const yT = cy - chord * 0.52 + (tipY - chord * 0.3 + sweep - (cy - chord * 0.52)) * f;
       const yB = cy + chord * 0.52 + (tipY + chord * 0.32 + sweep - (cy + chord * 0.52)) * f;
-      line(ctx, x, yT + 2, x, yB - 2, 'rgba(140,100,55,0.30)', 1.3);
+      line(ctx, x, yT + 2, x, yB - 2, top ? 'rgba(255,226,170,0.42)' : 'rgba(120,82,42,0.35)', 2.1);
+      line(ctx, x + s * 3.2, yT + 3, x + s * 3.2, yB - 3, 'rgba(110,74,38,0.34)', 2.4);
     }
-    // aileron hinge line near the trailing edge
+    // panel seams along the chord
+    for (const cf of [-0.18, 0.14]) {
+      line(ctx, cx + s * span * 0.05, cy + chord * cf, cx + s * hs * 0.95,
+           tipY + chord * (cf + 0.06) + sweep, 'rgba(120,82,42,0.30)', 1.6);
+    }
+    // aileron: hinge line + deflected surface in the bank
     line(ctx, cx + s * hs * 0.45, cy + chord * 0.30, cx + s * hs * 0.94,
-         tipY + chord * 0.20 + sweep, 'rgba(90,55,25,0.5)', 2);
-    // dawn rim light on the leading edge
+         tipY + chord * 0.20 + sweep, 'rgba(90,55,25,0.55)', 2);
+    const dfl = (deflect || 0) * s * chord * 0.34;
+    poly(ctx, [
+      [cx + s * hs * 0.47, cy + chord * 0.315],
+      [cx + s * hs * 0.94, tipY + chord * 0.215 + sweep],
+      [cx + s * hs * 0.955, tipY + chord * 0.36 + sweep + dfl],
+      [cx + s * hs * 0.48, cy + chord * 0.52 + dfl * 0.8],
+    ], dfl > 1 ? 'rgba(120,78,40,0.42)' : 'rgba(255,232,185,0.30)', 'rgba(90,55,25,0.45)', 1.6);
+    // dawn rim light on the leading edge, brightest toward the sun side
     line(ctx, cx + s * span * 0.04, cy - chord * 0.52, cx + s * hs * 0.93,
-         tipY - chord * 0.34 + sweep, 'rgba(255,190,110,0.85)', 3);
+         tipY - chord * 0.34 + sweep,
+         s > 0 ? 'rgba(255,214,140,0.98)' : 'rgba(255,190,110,0.62)', s > 0 ? 4.6 : 3);
   }
 }
 
 export function drawChasePlane(ctx, W, H, st, t) {
-  const u = Math.min(W, H) / 800;
+  const u = Math.min(W, H) / 800 * (st.finalApproach ? 1.13 : 1);
   const cx = W / 2 + (st.slip || 0) * W * 0.03;
   const cy = H * 0.675 + st.pitch * H * 0.10 + Math.sin(t * 7.3) * 1.6 * u
     + (st.finalApproach ? H * 0.042 : 0); // sit lower on final: runway over the wing
@@ -76,14 +90,18 @@ export function drawChasePlane(ctx, W, H, st, t) {
   const upperSpan = W * 0.615, lowerSpan = W * 0.545;
   const chordU = 74 * u, chordL = 66 * u;
 
-  // landing gear (behind lower wing from this angle, wheels peek below)
+  // landing gear (behind lower wing; bungee cords compressed on final)
+  const gearDrop = st.finalApproach ? 84 : 96;
   for (const s of [-1, 1]) {
-    line(ctx, cx + s * 42 * u, lowerY + 16 * u, cx + s * 104 * u, lowerY + 96 * u, WOOD_DK, 7 * u);
-    line(ctx, cx + s * 16 * u, lowerY + 30 * u, cx + s * 104 * u, lowerY + 96 * u, WOOD_DK, 6 * u);
+    line(ctx, cx + s * 42 * u, lowerY + 16 * u, cx + s * 104 * u, lowerY + gearDrop * u, WOOD_DK, 7 * u);
+    line(ctx, cx + s * 16 * u, lowerY + 30 * u, cx + s * 104 * u, lowerY + gearDrop * u, WOOD_DK, 6 * u);
+    if (st.finalApproach) { // bungee wrap bulging under load
+      ell(ctx, cx + s * 88 * u, lowerY + (gearDrop - 14) * u, 13 * u, 8 * u, '#5d4020');
+    }
   }
-  line(ctx, cx - 104 * u, lowerY + 96 * u, cx + 104 * u, lowerY + 96 * u, '#3a2a1a', 6 * u);
+  line(ctx, cx - 104 * u, lowerY + gearDrop * u, cx + 104 * u, lowerY + gearDrop * u, '#3a2a1a', 6 * u);
   for (const s of [-1, 1]) {
-    const wx = cx + s * 108 * u, wy = lowerY + 100 * u;
+    const wx = cx + s * 108 * u, wy = lowerY + (gearDrop + 4) * u;
     ell(ctx, wx, wy, 17 * u, 30 * u, '#241a12');
     ell(ctx, wx, wy, 11 * u, 21 * u, '#c8a165');
     for (let i = 0; i < 6; i++) {
@@ -94,11 +112,12 @@ export function drawChasePlane(ctx, W, H, st, t) {
   }
 
   // lower wing
-  wing(ctx, cx, lowerY, lowerSpan, chordL, 16 * u, 8 * u, false);
+  wing(ctx, cx, lowerY, lowerSpan, chordL, 16 * u, 8 * u, false, st.roll * 0.9);
 
   // tailplane + fin (nearest the camera, foreground bottom)
   const tailY = cy + 148 * u;
-  wing(ctx, cx, tailY, W * 0.30, 46 * u, 4 * u, 6 * u, true);
+  ell(ctx, cx, tailY + 16 * u, W * 0.14, 20 * u, 'rgba(30,16,24,0.22)');
+  wing(ctx, cx, tailY, W * 0.30, 46 * u, 4 * u, 6 * u, false, st.roll * 0.55);
   // fuselage: tapering from tail (wide, near) to nose (far)
   const noseY = cy - 118 * u;
   const fg = ctx.createLinearGradient(cx - 52 * u, 0, cx + 52 * u, 0);
@@ -110,6 +129,21 @@ export function drawChasePlane(ctx, W, H, st, t) {
     [cx + 17 * u, noseY], [cx + 38 * u, noseY + 26 * u],
     [cx + 50 * u, cy - 6 * u], [cx + 46 * u, cy + 58 * u], [cx + 15 * u, tailY + 4 * u],
   ], fg, 'rgba(50,12,8,0.6)', 2);
+  // shaded flanks + sunlit spine: round the fuselage out of flat top-down
+  for (const s of [-1, 1]) {
+    poly(ctx, [
+      [cx + s * 15 * u, tailY + 4 * u], [cx + s * 46 * u, cy + 58 * u],
+      [cx + s * 50 * u, cy - 6 * u], [cx + s * 38 * u, noseY + 26 * u],
+      [cx + s * 30 * u, noseY + 30 * u], [cx + s * 36 * u, cy + 2 * u],
+      [cx + s * 30 * u, cy + 62 * u], [cx + s * 8 * u, tailY + 2 * u],
+    ], s < 0 ? 'rgba(40,8,6,0.34)' : 'rgba(255,150,90,0.16)');
+  }
+  poly(ctx, [
+    [cx - 9 * u, tailY], [cx - 13 * u, cy + 40 * u], [cx - 11 * u, noseY + 18 * u],
+    [cx + 5 * u, noseY + 14 * u], [cx + 7 * u, cy + 44 * u], [cx + 6 * u, tailY],
+  ], 'rgba(255,190,130,0.20)');
+  // upper-wing shadow cast across the fuselage and lower wing roots
+  ell(ctx, cx, cy - 26 * u, 118 * u, 30 * u, 'rgba(30,16,24,0.20)');
   // gold cheatline + mail emblem
   for (const s of [-1, 1]) {
     line(ctx, cx + s * 47 * u, cy + 34 * u, cx + s * 20 * u, tailY - 6 * u, BRASS, 3.4 * u);
@@ -183,7 +217,7 @@ export function drawChasePlane(ctx, W, H, st, t) {
   }
 
   // upper wing over everything, roundels on top
-  wing(ctx, cx, upperY, upperSpan, chordU, 20 * u, 4 * u, true);
+  wing(ctx, cx, upperY, upperSpan, chordU, 20 * u, 4 * u, true, st.roll * 0.9);
   roundel(ctx, cx - upperSpan * 0.40, upperY - 8 * u, 44 * u);
   roundel(ctx, cx + upperSpan * 0.40, upperY - 8 * u, 44 * u);
   // centre-section cutout + fuel cap
@@ -218,13 +252,32 @@ export function drawChasePlane(ctx, W, H, st, t) {
   ctx.restore();
   ell(ctx, cx, noseY + 2 * u, 9 * u, 7 * u, BRASS, WOOD_DK, 2 * u);
 
-  // exhaust stubs + faint puffs drifting back
+  // exhaust stubs + a long haze trail streaming back along the fuselage,
+  // lit gold where it crosses the sunrise
   for (const s of [-1, 1]) {
     line(ctx, cx + s * 30 * u, noseY + 22 * u, cx + s * 44 * u, noseY + 44 * u, '#3a2c22', 6 * u);
+    for (let i = 0; i < 7; i++) {
+      const ph = (t * 1.9 + i / 7 + (s > 0 ? 0.5 : 0)) % 1;
+      ell(ctx, cx + s * (46 + ph * 34) * u + Math.sin(ph * 7 + s) * 5 * u,
+          noseY + (46 + ph * 190) * u,
+          (5 + ph * 20) * u, (4 + ph * 13) * u,
+          s > 0 ? `rgba(255,214,160,${0.17 * (1 - ph)})` : `rgba(232,222,212,${0.15 * (1 - ph)})`);
+    }
+    // castor-oil grime streaks along the flank
     for (let i = 0; i < 3; i++) {
-      const ph = (t * 2.6 + i / 3 + (s > 0 ? 0.5 : 0)) % 1;
-      ell(ctx, cx + s * (46 + ph * 26) * u, noseY + (46 + ph * 66) * u,
-          (5 + ph * 13) * u, (4 + ph * 9) * u, `rgba(235,225,215,${0.20 * (1 - ph)})`);
+      line(ctx, cx + s * (40 - i * 5) * u, noseY + (40 + i * 9) * u,
+           cx + s * (34 - i * 6) * u, cy + (66 + i * 16) * u,
+           'rgba(38,20,12,0.30)', (3.4 - i * 0.7) * u);
+    }
+  }
+  // dust kicked up on final: propwash worrying the threshold grass
+  if (st.finalApproach) {
+    for (let i = 0; i < 9; i++) {
+      const ph = (t * 1.4 + i / 9) % 1;
+      const dx = (i % 2 ? 1 : -1) * (170 + ph * 230) * u;
+      ell(ctx, cx + dx, lowerY + (92 + ph * 52) * u,
+          (16 + ph * 52) * u, (7 + ph * 18) * u,
+          `rgba(226,196,150,${0.30 * (1 - ph)})`);
     }
   }
   // damage smoke
@@ -275,14 +328,41 @@ function gauge(ctx, x, y, r, label, frac, ticks, needleColor, labelAbove) {
        needleColor || '#ffd9a0', Math.max(3, r * 0.07));
   ctx.restore();
   ell(ctx, x, y, r * 0.11, r * 0.11, BRASS, WOOD_DK, 1.5);
-  // glass sheen
+  // glass sheen + dawn reflection streaks across the glass
   ctx.beginPath();
   ctx.ellipse(x - r * 0.34, y - r * 0.42, r * 0.42, r * 0.20, -0.7, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,240,210,0.10)'; ctx.fill();
+  ctx.fillStyle = 'rgba(255,240,210,0.13)'; ctx.fill();
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, r * 0.97, 0, Math.PI * 2); ctx.clip();
+  poly(ctx, [[x - r * 0.75, y + r * 0.55], [x + r * 0.15, y - r * 1.05],
+             [x + r * 0.48, y - r * 1.05], [x - r * 0.42, y + r * 0.55]],
+       'rgba(255,206,130,0.13)');
+  poly(ctx, [[x + r * 0.30, y + r * 0.75], [x + r * 0.95, y - r * 0.45],
+             [x + r * 1.1, y - r * 0.3], [x + r * 0.48, y + r * 0.85]],
+       'rgba(255,206,130,0.08)');
+  ctx.restore();
 }
 
 export function drawCockpit(ctx, W, H, st, t) {
   const u = Math.min(W, H) / 800;
+  // deep dawn-gold wash: the whole cockpit sits inside the sunrise
+  const gold = ctx.createRadialGradient(W * 0.38, H * 0.30, 30, W * 0.38, H * 0.30, W * 0.78);
+  gold.addColorStop(0, 'rgba(255,196,110,0.26)');
+  gold.addColorStop(0.5, 'rgba(255,168,92,0.10)');
+  gold.addColorStop(1, 'rgba(255,150,80,0)');
+  ctx.fillStyle = gold; ctx.fillRect(0, 0, W, H);
+  // sun flare spilling through the cabane struts
+  for (const [fx, fy, fr, fa] of [[0.335, 0.30, 120, 0.30], [0.30, 0.36, 54, 0.34],
+                                  [0.665, 0.27, 84, 0.20], [0.42, 0.22, 40, 0.26]]) {
+    const fg = ctx.createRadialGradient(W * fx, H * fy, 0, W * fx, H * fy, fr * u);
+    fg.addColorStop(0, `rgba(255,232,180,${fa})`);
+    fg.addColorStop(1, 'rgba(255,210,140,0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath(); ctx.arc(W * fx, H * fy, fr * u, 0, Math.PI * 2); ctx.fill();
+  }
+  // flare streaks along the strut lines
+  line(ctx, W * 0.295, H * 0.60, W * 0.345, H * 0.20, 'rgba(255,220,160,0.30)', 7 * u);
+  line(ctx, W * 0.705, H * 0.60, W * 0.655, H * 0.20, 'rgba(255,220,160,0.20)', 6 * u);
   // upper wing overhead with centre cutout
   const wg = ctx.createLinearGradient(0, 0, 0, 92 * u);
   wg.addColorStop(0, '#8a6a42'); wg.addColorStop(1, LINEN_LO);
