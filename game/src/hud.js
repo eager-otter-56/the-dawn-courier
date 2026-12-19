@@ -177,6 +177,14 @@ function minimap(ctx, x, y, w, h, st, t) {
     ctx.ellipse(mx(isl.x), mz(isl.z), isl.r / 9400 * w * 0.52, isl.r / 7800 * h * 0.52, 0, 0, Math.PI * 2);
     ctx.fillStyle = '#5d7d3e'; ctx.fill();
   }
+  // carved harbour water (western channel + bay south of the town)
+  ctx.fillStyle = '#1d425f';
+  for (const bay of [{ x: -1800, z: -980, rx: 680, rz: 560 },
+                     { x: 700, z: -1520, rx: 950, rz: 430 }]) {
+    ctx.beginPath();
+    ctx.ellipse(mx(bay.x), mz(bay.z), bay.rx / 9400 * w, bay.rz / 7800 * h, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   // route
   ctx.strokeStyle = 'rgba(255,210,74,0.9)'; ctx.lineWidth = 2.2;
   ctx.setLineDash([6, 5]);

@@ -342,7 +342,10 @@ function makeCamera() {
       y: st.pos.y + up,
       z: st.pos.z - Math.cos(st.hdg) * back,
     };
-    hdg = st.hdg; pitch = st.pitch * 0.55 - 0.085; roll = st.roll * 0.60;
+    hdg = st.hdg; pitch = st.pitch * 0.35 - 0.145; roll = st.roll * 0.60;
+    // on final approach the camera looks further over the nose so the
+    // runway stays in frame above the wing instead of behind it
+    if (st.finalApproach) pitch -= 0.095;
     focal = H * 0.94;
   }
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -464,13 +467,16 @@ function terrainColor(h, slope, x, z, t) {
   let c;
   if (h < 0.4) {
     // sea with depth tint, shore foam and dawn glitter
-    c = mixRgb([23, 62, 96], [46, 125, 140], clamp((h + 26) / 26, 0, 1));
+    c = mixRgb([16, 56, 100], [36, 130, 154], clamp((h + 26) / 26, 0, 1));
     if (h > -2.4) c = mixRgb(c, [240, 226, 190], clamp((h + 2.4) / 2.8, 0, 1) * 0.75);
     const cell = hash2(Math.floor(x / 55), Math.floor(z / 55) + Math.floor(t * 1.6) * 131);
     const eastness = clamp((x - cam.pos.x) / 2200, 0, 1);
-    if (cell > 0.90 && eastness > 0.12) {
-      c = mixRgb(c, [255, 205, 120], (cell - 0.90) * 7 * eastness);
+    if (cell > 0.84 && eastness > 0.08) {
+      c = mixRgb(c, [255, 208, 122], Math.min(0.88, (cell - 0.84) * 6.5) * eastness);
     }
+    // broad sun-path sheen on the water toward the sunrise
+    const azSun = Math.cos(Math.atan2(x - cam.pos.x, z - cam.pos.z) - SUN_AZ);
+    if (azSun > 0.72) c = mixRgb(c, [255, 186, 104], (azSun - 0.72) * 0.5);
     return c;
   }
   if (h < 3.2) c = [232, 207, 158];                                    // beach
@@ -540,8 +546,8 @@ function drawTerrain(t) {
     const p = project(cl.x + 260, Math.max(heightAt(cl.x, cl.z), 0) + 0.8, cl.z - 90);
     if (!p || p.z > 6500) continue;
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y, cl.s * 0.85 * p.s, cl.s * 0.30 * p.s, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(30,24,48,0.16)'; ctx.fill();
+    ctx.ellipse(p.x, p.y, cl.s * 0.72 * p.s, cl.s * 0.25 * p.s, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(30,24,48,0.17)'; ctx.fill();
   }
 }
 
@@ -568,16 +574,22 @@ function drawRiverRunway(t) {
          [x2 + 30, y + 0.4, z + halfWidth + 16], [x1 - 30, y + 0.4, z + halfWidth + 16]],
         '#8a7a5c');
   poly3([[x1, y + 0.7, z - halfWidth], [x2, y + 0.7, z - halfWidth],
-         [x2, y + 0.7, z + halfWidth], [x1, y + 0.7, z + halfWidth]], '#4c4a52');
+         [x2, y + 0.7, z + halfWidth], [x1, y + 0.7, z + halfWidth]], '#3d3b46');
+  // white edge stripes so the strip reads as one long ribbon
+  for (const s of [-1, 1]) {
+    poly3([[x1, y + 0.9, z + s * (halfWidth - 2.6)], [x2, y + 0.9, z + s * (halfWidth - 2.6)],
+           [x2, y + 0.9, z + s * halfWidth], [x1, y + 0.9, z + s * halfWidth]],
+          'rgba(244,236,216,0.85)');
+  }
   // threshold piano keys + centreline + touchdown marks
   for (let i = 0; i < 6; i++) {
     const tz = z - halfWidth + 7 + i * ((halfWidth * 2 - 14) / 5);
-    poly3([[x1 + 8, y + 1, tz - 3.4], [x1 + 62, y + 1, tz - 3.4],
-           [x1 + 62, y + 1, tz + 3.4], [x1 + 8, y + 1, tz + 3.4]], '#f4ecd8');
+    poly3([[x1 + 8, y + 1, tz - 4.2], [x1 + 84, y + 1, tz - 4.2],
+           [x1 + 84, y + 1, tz + 4.2], [x1 + 8, y + 1, tz + 4.2]], '#f8f0dc');
   }
-  for (let x = x1 + 110; x < x2 - 60; x += 92) {
-    poly3([[x, y + 1, z - 2.2], [x + 46, y + 1, z - 2.2],
-           [x + 46, y + 1, z + 2.2], [x, y + 1, z + 2.2]], '#f4ecd8');
+  for (let x = x1 + 130; x < x2 - 60; x += 92) {
+    poly3([[x, y + 1, z - 2.9], [x + 50, y + 1, z - 2.9],
+           [x + 50, y + 1, z + 2.9], [x, y + 1, z + 2.9]], '#f8f0dc');
   }
   // runway number 09 (drawn flat, readable on approach)
   const np = project(x1 + 150, y + 1.2, z);
@@ -595,19 +607,24 @@ function drawRiverRunway(t) {
   const lightDot = (x, zz, color, r) => {
     const p = project(x, y + 2.4, zz);
     if (!p || p.z > 4200) return;
-    const rad = clamp(r * p.s, 1.6, 9);
-    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad * 3.2);
+    const rad = clamp(r * p.s, 1.8, 10);
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rad * 3.9);
     g.addColorStop(0, color); g.addColorStop(1, 'rgba(255,190,90,0)');
     ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(p.x, p.y, rad * 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x, p.y, rad * 3.9, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(p.x, p.y, rad * 0.55, 0, Math.PI * 2);
     ctx.fillStyle = '#fff6e0'; ctx.fill();
   };
   for (let x = x1; x <= x2; x += 86) {
-    lightDot(x, z - halfWidth - 7, 'rgba(255,190,90,0.9)', 2.6);
-    lightDot(x, z + halfWidth + 7, 'rgba(255,190,90,0.9)', 2.6);
+    lightDot(x, z - halfWidth - 7, 'rgba(255,190,90,0.95)', 3.1);
+    lightDot(x, z + halfWidth + 7, 'rgba(255,190,90,0.95)', 3.1);
   }
-  for (let i = 1; i <= 5; i++) lightDot(x1 - i * 74, z, 'rgba(160,255,190,0.95)', 3.2);
+  for (let i = 1; i <= 6; i++) lightDot(x1 - i * 74, z, 'rgba(160,255,190,1)', 4.3);
+  // PAPI glidepath lights beside the threshold: two white, two red
+  for (let i = 0; i < 4; i++) {
+    lightDot(x1 + 96, z - halfWidth - 16 - i * 13,
+             i < 2 ? 'rgba(255,250,235,1)' : 'rgba(255,70,50,1)', 3.4);
+  }
   lightDot(x1, z - halfWidth - 7, 'rgba(120,255,160,1)', 4);
   lightDot(x1, z + halfWidth + 7, 'rgba(120,255,160,1)', 4);
   lightDot(x2, z - halfWidth - 7, 'rgba(255,90,70,1)', 4);
@@ -692,18 +709,17 @@ function drawObjects(t) {
   for (const hg of HANGARS) {
     consider(hg.x, RUNWAY.y + 12, hg.z, 4200, () => {
       drawBox(hg.x, RUNWAY.y, hg.z, 74, 52, 17, hg.rot, '#7d8a7a', '#5d6a58', false);
-      const p = project(hg.x, RUNWAY.y + 9, hg.z - 27);
-      if (p) {
-        ctx.fillStyle = 'rgba(30,26,24,0.9)';
-        ctx.fillRect(p.x - 19 * p.s, p.y - 8 * p.s, 38 * p.s, 17 * p.s);
-      }
+      // hangar door as a proper quad on the south face
+      poly3([[hg.x - 26, RUNWAY.y + 0.5, hg.z - 26.4], [hg.x + 26, RUNWAY.y + 0.5, hg.z - 26.4],
+             [hg.x + 26, RUNWAY.y + 15, hg.z - 26.4], [hg.x - 26, RUNWAY.y + 15, hg.z - 26.4]],
+            'rgba(44,36,30,0.92)');
     });
   }
   for (const tr of TREES) {
     consider(tr.x, tr.y + 9, tr.z, 3000, () => {
       const p = project(tr.x, tr.y, tr.z);
-      if (!p || p.z < 42) return;
-      const s = p.s * tr.s;
+      if (!p || p.z < 130) return;
+      const s = Math.min(p.s * tr.s, 3.2);
       ctx.fillStyle = '#4a3220';
       ctx.fillRect(p.x - 0.7 * s, p.y - 6 * s, 1.4 * s, 6 * s);
       if (tr.pine) {
@@ -805,10 +821,18 @@ function drawRings(t) {
     const gy = Math.max(heightAt(r.x, r.z), 0);
     if (!done) {
       const grad = ctx.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, active ? 'rgba(255,210,74,0.30)' : 'rgba(255,210,74,0.10)');
-      grad.addColorStop(1, 'rgba(255,210,74,0.02)');
-      poly3([[r.x - ux * 15, r.y, r.z - uz * 15], [r.x + ux * 15, r.y, r.z + uz * 15],
-             [r.x + ux * 26, gy, r.z + uz * 26], [r.x - ux * 26, gy, r.z - uz * 26]], grad);
+      grad.addColorStop(0, active ? 'rgba(255,210,74,0.44)' : 'rgba(255,210,74,0.13)');
+      grad.addColorStop(1, 'rgba(255,210,74,0.03)');
+      poly3([[r.x - ux * 19, r.y, r.z - uz * 19], [r.x + ux * 19, r.y, r.z + uz * 19],
+             [r.x + ux * 32, gy, r.z + uz * 32], [r.x - ux * 32, gy, r.z - uz * 32]], grad);
+      if (active) { // searchlight beam continuing up into the dawn sky
+        const beam = ctx.createLinearGradient(0, 0, 0, H);
+        beam.addColorStop(0, 'rgba(255,220,120,0)');
+        beam.addColorStop(1, 'rgba(255,220,120,0.20)');
+        poly3([[r.x - ux * 19, r.y, r.z - uz * 19], [r.x + ux * 19, r.y, r.z + uz * 19],
+               [r.x + ux * 46, r.y + 620, r.z + uz * 46],
+               [r.x - ux * 46, r.y + 620, r.z - uz * 46]], beam);
+      }
     }
     const pts = [];
     for (let k = 0; k <= 44; k++) {
@@ -820,7 +844,7 @@ function drawRings(t) {
     }
     if (pts.some((p) => !p)) return;
     const centre = project(r.x, r.y, r.z);
-    if (done && centre.z > 1500) return;
+    if (done && centre.z > 850) return; // spent rings fade out of the story
     const lw = clamp(RING_R * 0.16 * centre.s, 2.2, 30);
     ctx.save();
     if (active) { ctx.shadowColor = 'rgba(255,190,60,0.95)'; ctx.shadowBlur = 26; }
@@ -894,6 +918,7 @@ function drawCloudsBirdsParticles(t, dt) {
     { x: 600, y: 330, z: -900, r: 300, sp: 0.05 },
     { x: 2300, y: 430, z: 200, r: 420, sp: 0.04 },
     { x: -1400, y: 380, z: -1900, r: 360, sp: 0.045 },
+    { x: 1500, y: 360, z: -1150, r: 380, sp: 0.042 },
   ];
   ctx.strokeStyle = 'rgba(38,28,44,0.9)';
   for (const fl of flocks) {
@@ -1091,8 +1116,8 @@ function render(t, dt) {
   drawTerrain(t);
   drawRiverRunway(t);
   drawObjects(t);
-  drawRings(t);
   drawCloudsBirdsParticles(t, dt);
+  if (phase !== 'title') drawRings(t); // after clouds: ring reads brightest
   if (phase === 'title') {
     drawChasePlane(ctx, W, H, st, t);
     drawTitle(t);
@@ -1127,9 +1152,12 @@ function setupShot(name) {
     st.hdg = 97 * DEG; st.roll = 0.34; st.pitch = 0.05; st.slip = 5.2;
     st.speed = 41; st.throttle = 0.72; st.ringIdx = 1;
   } else if (name === 'chase') {
-    Object.assign(st.pos, { x: -260, y: 250, z: -660 });
-    st.hdg = 73 * DEG; st.roll = 0.48; st.pitch = 0.045;
-    st.speed = 41.5; st.throttle = 0.72; st.ringIdx = 1;
+    // v1 composition restored: banked over the harbour toward ring 2,
+    // big town + lighthouse + runway filling the right of frame,
+    // one sack already delivered (score progression, not the start)
+    Object.assign(st.pos, { x: -150, y: 250, z: -700 });
+    st.hdg = 68 * DEG; st.roll = 0.40; st.pitch = 0.07;
+    st.speed = 41.7; st.throttle = 0.72; st.ringIdx = 1; st.vspeed = 0;
     st.fuel = 78; st.time = 107; st.score = 1250;
     log = [
       { time: '00:00', msg: 'Engine started — rotary coughing awake' },
@@ -1140,8 +1168,10 @@ function setupShot(name) {
       { time: '01:47', msg: 'Banking over the harbour — ring dead ahead', hot: true },
     ];
   } else if (name === 'cockpit') {
-    Object.assign(st.pos, { x: -90, y: 288, z: -515 });
-    st.hdg = 88 * DEG; st.roll = 0.10; st.pitch = 0.01;
+    // close in on ring 2 from the NW so the ring fills the windscreen,
+    // sun left, lighthouse + harbour water right, gauges dominant below
+    Object.assign(st.pos, { x: 290, y: 300, z: -155 });
+    st.hdg = 111 * DEG; st.roll = 0.08; st.pitch = 0.02;
     st.speed = 39; st.throttle = 0.66; st.ringIdx = 1; st.view = 'cockpit';
     st.fuel = 74; st.time = 132; st.score = 1250;
     log = [
@@ -1152,15 +1182,17 @@ function setupShot(name) {
       { time: '02:12', msg: 'Ring in the sight · gauges lit amber', hot: true },
     ];
   } else if (name === 'landing') {
-    Object.assign(st.pos, { x: -855, y: 96, z: -706 });
-    st.hdg = 93.5 * DEG; st.roll = 0.07; st.pitch = -0.015;
-    st.speed = 29.5; st.throttle = 0.24; st.ringIdx = 8;
+    // aligned final on the runway 09 centreline (v1 composition):
+    // long strip ahead above the wing, threshold near, town beyond
+    Object.assign(st.pos, { x: -720, y: 82, z: -760 });
+    st.hdg = 90 * DEG; st.roll = 0.03; st.pitch = -0.06;
+    st.speed = 29.3; st.throttle = 0.24; st.ringIdx = 8;
     st.fuel = 31; st.time = 398; st.score = 9250; st.vspeed = -2.1;
     log = [
       { time: '05:41', msg: '✉ Sack 7 delivered — PERFECT! Next: HOMEWARD', hot: true },
       { time: '06:12', msg: '✉ All 8 sacks delivered! Land at Port Aube', hot: true },
       { time: '06:20', msg: 'Fuel low — the tank gauge is sulking' },
-      { time: '06:31', msg: 'Turning final over the harbour water' },
+      { time: '06:31', msg: 'Lined up on runway 09 — centreline true' },
       { time: '06:38', msg: 'Final approach — runway 09, wind NW 8 kt', hot: true },
     ];
   }

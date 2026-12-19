@@ -64,7 +64,8 @@ function wing(ctx, cx, cy, span, chord, dihedral, sweep, top) {
 export function drawChasePlane(ctx, W, H, st, t) {
   const u = Math.min(W, H) / 800;
   const cx = W / 2 + (st.slip || 0) * W * 0.03;
-  const cy = H * 0.655 + st.pitch * H * 0.10 + Math.sin(t * 7.3) * 1.6 * u;
+  const cy = H * 0.675 + st.pitch * H * 0.10 + Math.sin(t * 7.3) * 1.6 * u
+    + (st.finalApproach ? H * 0.042 : 0); // sit lower on final: runway over the wing
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(st.roll * 0.52);

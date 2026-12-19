@@ -95,6 +95,16 @@ export function heightAt(x, z) {
     h += (fbm(x / 420, z / 420) - 0.5) * 74 * mask;
     h += (fbm(x / 130 + 31, z / 130 + 17) - 0.5) * 17 * mask;
   }
+  // Carve the harbour water the gaussian islands otherwise bridge over:
+  // the western channel on the approach, and the bay south of the town.
+  for (const bay of [{ x: -1800, z: -980, rx: 680, rz: 560 },
+                     { x: 700, z: -1520, rx: 950, rz: 430 }]) {
+    const bd = Math.hypot((x - bay.x) / bay.rx, (z - bay.z) / bay.rz);
+    if (bd < 1.25) {
+      const t = smoothstep(1.25, 0.72, bd);
+      h = h * (1 - t) + (-19) * t;
+    }
+  }
   // Flatten the airfield strip and its approaches.
   const rx = Math.max(RUNWAY.x1 - 260 - x, 0, x - (RUNWAY.x2 + 200));
   const rz = Math.abs(z - RUNWAY.z) - 120;
@@ -123,6 +133,7 @@ export const HOUSES = [];
     const z = TOWN.z + (rng() - 0.5) * 520;
     const h = heightAt(x, z);
     if (h < 2.5 || h > 46) continue;
+    if (Math.abs(z - RUNWAY.z) < 72 && x > RUNWAY.x1 - 60 && x < RUNWAY.x2 + 60) continue;
     const slope = Math.abs(heightAt(x + 14, z) - h) + Math.abs(heightAt(x, z + 14) - h);
     if (slope > 7) continue;
     HOUSES.push({
@@ -144,6 +155,7 @@ export const HOUSES = [];
     const x = isl.x + Math.cos(a) * rr, z = isl.z + Math.sin(a) * rr;
     const h = heightAt(x, z);
     if (h < 4 || h > 55) continue;
+    if (Math.abs(z - RUNWAY.z) < 72 && x > RUNWAY.x1 - 60 && x < RUNWAY.x2 + 60) continue;
     HOUSES.push({ x, z, y: h - 0.5, w: 14 + rng() * 10, d: 12 + rng() * 9,
       ht: 8 + rng() * 6, rot: rng() * Math.PI, wall: '#f3e2c2', roof: '#9c3d2e', church: false });
   }
