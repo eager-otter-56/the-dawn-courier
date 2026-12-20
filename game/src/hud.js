@@ -231,20 +231,20 @@ function ledger(ctx, x, y, w, h, st, log) {
   // parchment-dark ledger with ruled lines
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 10);
   const g = ctx.createLinearGradient(0, y, 0, y + h);
-  g.addColorStop(0, 'rgba(16,18,34,0.90)'); g.addColorStop(1, 'rgba(10,12,26,0.92)');
+  g.addColorStop(0, 'rgba(16,18,34,0.84)'); g.addColorStop(1, 'rgba(10,12,26,0.86)');
   ctx.fillStyle = g; ctx.fill();
   ctx.strokeStyle = 'rgba(217,164,65,0.8)'; ctx.lineWidth = 2; ctx.stroke();
-  text(ctx, '✎ FLIGHT LOG · PORT AUBE POST', x + w / 2, y + 19,
+  text(ctx, '✎ FLIGHT LOG · TIMES ARE ELAPSED', x + w / 2, y + 19,
        `bold 16.5px ${SERIF}`, '#ffd98a');
   ctx.strokeStyle = 'rgba(217,164,65,0.55)'; ctx.lineWidth = 1.4;
   ctx.beginPath(); ctx.moveTo(x + 14, y + 34); ctx.lineTo(x + w - 14, y + 34); ctx.stroke();
-  const lines = log.slice(-Math.max(3, Math.floor((h - 92) / 24)));
+  const lines = log.slice(-Math.max(3, Math.floor((h - 84) / 22)));
   lines.forEach((entry, i) => {
-    const ly = y + 54 + i * 24;
+    const ly = y + 50 + i * 22;
     ctx.strokeStyle = 'rgba(255,217,160,0.16)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(x + 14, ly + 11); ctx.lineTo(x + w - 14, ly + 11); ctx.stroke();
     text(ctx, entry.time, x + 16, ly, `bold 15px ${SANS}`, AMBER, 'left');
-    text(ctx, entry.msg, x + 76, ly, `15.5px ${SERIF}`,
+    text(ctx, entry.msg, x + 72, ly, `14.5px ${SERIF}`,
          entry.hot ? '#ffe9b0' : 'rgba(255,240,214,0.92)', 'left');
   });
   // airframe + fuel footer bars
@@ -259,6 +259,7 @@ function missionPanel(ctx, x, y, w, st) {
   panel(ctx, x, y, w, h, 12);
   ctx.fillStyle = GOLD; ctx.fillRect(x, y + 10, 4, h - 20);
   text(ctx, 'DAWN ROUND · MAIL ROUTE', x + 16, y + 20, `bold 13.5px ${SANS}`, AMBER, 'left');
+  text(ctx, 'PTS', x + w - 14, y + 20, `bold 11px ${SANS}`, 'rgba(255,240,214,0.6)', 'right');
   const done = Math.min(st.ringIdx, RINGS.length);
   text(ctx, `SACK ${Math.min(done + 1, 8)} / 8`, x + 16, y + 47, `bold 27px ${SANS}`, INK, 'left');
   for (let i = 0; i < 8; i++) {
@@ -281,7 +282,8 @@ function missionPanel(ctx, x, y, w, st) {
          isDone ? '#57d977' : isNext ? GOLD : 'rgba(255,246,224,0.5)', 'left');
     text(ctx, `${i + 1}  ${r.name}`, x + 40, ly, `${isNext ? 'bold ' : ''}14.5px ${SANS}`,
          isDone ? 'rgba(255,246,224,0.55)' : INK, 'left');
-    text(ctx, isDone ? '1,250' : isNext ? `${Math.round(st.ringDist)} M` : '1,000',
+    text(ctx, isDone ? ((st.ringScores || [])[i] || 1000).toLocaleString('en-US')
+               : isNext ? `${Math.round(st.ringDist)} M` : '1,000+',
          x + w - 14, ly, `bold 13.5px ${SANS}`,
          isDone ? '#57d977' : isNext ? GOLD : 'rgba(255,246,224,0.55)', 'right');
   });
@@ -464,9 +466,9 @@ function decisionStrip(ctx, W, st) {
   panel(ctx, x, y, w, 76, 12);
   text(ctx, 'ROUTE CHOICE', x + 14, y + 17, `bold 13px ${SANS}`, AMBER, 'left');
   text(ctx, `① DIRECT ${Math.round(direct).toLocaleString('en-US')} m`,
-       x + 14, y + 40, `bold 16px ${SANS}`, '#9fe8b0', 'left');
-  text(ctx, `FUEL ${spare >= 0 ? '+' : ''}${spare.toFixed(0)} L`,
-       x + w - 14, y + 40, `bold 14px ${SANS}`, spare >= 0 ? '#9fe8b0' : '#ff8a6a', 'right');
+       x + 14, y + 40, `bold 14.5px ${SANS}`, '#9fe8b0', 'left');
+  text(ctx, spare >= 0 ? `FUEL LEFT ${spare.toFixed(0)} L` : `FUEL SHORT ${(-spare).toFixed(0)} L`,
+       x + w - 14, y + 40, `bold 13px ${SANS}`, spare >= 0 ? '#9fe8b0' : '#ff8a6a', 'right');
   text(ctx, `② VIA LIGHTHOUSE +${extra} m · SAFE`,
        x + 14, y + 63, `bold 15px ${SANS}`, '#ffe9b0', 'left');
 }
@@ -477,27 +479,31 @@ function trainPlate(ctx, x, y, w, st) {
   const left = st.trainLeft ?? 480;
   const frac = Math.max(0, Math.min(1, left / 480));
   const urgent = left < 105;
-  panel(ctx, x, y, w, 64, 12);
+  panel(ctx, x, y, w, 76, 12);
   const mm = Math.floor(Math.abs(left) / 60), ss = Math.floor(Math.abs(left) % 60);
   const clock = `${mm}:${String(ss).padStart(2, '0')}`;
-  text(ctx, '⚑ MAIL TRAIN 06:39', x + 14, y + 18, `bold 15px ${SANS}`, AMBER, 'left');
+  text(ctx, '⚑ DEPARTS 06:39:00', x + 14, y + 18, `bold 14px ${SANS}`, AMBER, 'left');
   text(ctx, left >= 0 ? `${clock} LEFT` : `${clock} LATE`, x + w - 14, y + 18,
-       `bold 19px ${SANS}`, left < 0 ? '#ff8a6a' : urgent ? '#ffb347' : '#9fe8b0', 'right');
+       `bold 17px ${SANS}`, left < 0 ? '#ff8a6a' : urgent ? '#ffb347' : '#9fe8b0', 'right');
+  const wall = 6 * 3600 + 31 * 60 + Math.floor(st.time || 0);
+  const wfmt = (v) => [3600, 60, 1].map((d) => String(Math.floor(v / d) % 60).padStart(2, '0')).join(':');
+  text(ctx, `CLOCK ${wfmt(wall)} · ELAPSED ${st.timeStr || '00:00'}`, x + 14, y + 38,
+       `bold 12.5px ${SANS}`, 'rgba(255,240,214,0.92)', 'left');
   const bx = x + 14, bw = w - 28;
-  ctx.beginPath(); ctx.roundRect(bx, y + 34, bw, 13, 6);
+  ctx.beginPath(); ctx.roundRect(bx, y + 46, bw, 11, 6);
   ctx.fillStyle = 'rgba(255,246,224,0.14)'; ctx.fill();
   if (frac > 0.01) {
-    ctx.beginPath(); ctx.roundRect(bx + 2, y + 36, (bw - 4) * frac, 9, 4);
+    ctx.beginPath(); ctx.roundRect(bx + 2, y + 48, (bw - 4) * frac, 7, 4);
     ctx.fillStyle = urgent ? '#ff8a4a' : '#57d977'; ctx.fill();
   }
   for (const f of [0.25, 0.5, 0.75]) { // phase ticks
     ctx.strokeStyle = 'rgba(10,8,20,0.85)'; ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(bx + bw * f, y + 33); ctx.lineTo(bx + bw * f, y + 48); ctx.stroke();
+    ctx.moveTo(bx + bw * f, y + 45); ctx.lineTo(bx + bw * f, y + 58); ctx.stroke();
   }
   text(ctx, left >= 0 ? 'land in time: full rate · late: local rate only'
                       : 'train gone — sacks at local rate',
-       x + 14, y + 57, `bold 11.5px ${SANS}`, 'rgba(255,240,214,0.85)', 'left');
+       x + 14, y + 68, `bold 11.5px ${SANS}`, 'rgba(255,240,214,0.85)', 'left');
 }
 
 // Final-approach decision card: go around (key G, ~2 min of train
@@ -514,10 +520,10 @@ function goAroundCard(ctx, W, st) {
   text(ctx, `SINK ${sink} FPM`, x + w - 14, y + 19,
        `bold 13px ${SANS}`, INK, 'right');
   const fmt = (v) => `${v < 0 ? '−' : ''}${Math.floor(Math.abs(v) / 60)}:${String(Math.floor(Math.abs(v) % 60)).padStart(2, '0')}`;
-  text(ctx, `① [G] GO AROUND +2 MIN → ${fmt(afterGA)}${afterGA < 0 ? ' MISS' : ' LEFT'}`, 
-       x + 14, y + 46, `bold 14px ${SANS}`, risky ? '#9fe8b0' : '#ffe9b0', 'left');
-  text(ctx, `② CONTINUE — ${risky ? 'gear at risk' : 'gear safe'} · wind NW 8`,
-       x + 14, y + 70, `bold 14px ${SANS}`, risky ? '#ff9a7a' : '#9fe8b0', 'left');
+  text(ctx, `① [G] GO AROUND +2M → ${fmt(afterGA)}${afterGA < 0 ? ' MISS' : ' LEFT'}`,
+       x + 14, y + 46, `bold 13px ${SANS}`, risky ? '#9fe8b0' : '#ffe9b0', 'left');
+  text(ctx, `② CONTINUE — ${risky ? 'gear at risk' : 'gear safe'} · NW 8`,
+       x + 14, y + 70, `bold 13.5px ${SANS}`, risky ? '#ff9a7a' : '#9fe8b0', 'left');
   text(ctx, 'canvas torn: crosswind will push her', x + 14, y + 90,
        `bold 11.5px ${SANS}`, 'rgba(255,240,214,0.8)', 'left');
 }
@@ -530,7 +536,7 @@ export function drawHUD(ctx, W, H, st, log, t) {
   text(ctx, '1918 · PORT AUBE MAIL SERVICE', 166, 60, `bold 12.5px ${SANS}`, AMBER);
   // time / score plate
   panel(ctx, W - 288, 16, 272, 58, 12);
-  text(ctx, `TIME ${st.timeStr}`, W - 220, 38, `bold 21px ${SANS}`, INK);
+  text(ctx, `ELAPSED ${st.timeStr}`, W - 208, 38, `bold 18px ${SANS}`, INK);
   text(ctx, `SCORE ${st.score.toLocaleString('en-US')}`, W - 220, 60, `bold 15px ${SANS}`, AMBER);
   text(ctx, `✉ ${Math.min(st.ringIdx, RINGS.length)}/${RINGS.length}`, W - 62, 45,
        `bold 30px ${SANS}`, GOLD);
@@ -547,10 +553,10 @@ export function drawHUD(ctx, W, H, st, log, t) {
     text(ctx, `WIND ${st.windLabel}`, 126, 634, `bold 15px ${SANS}`, 'rgba(255,240,214,0.95)');
     text(ctx, `STALL ${st.flaps ? 34 : 42} KT`, 126, 658, `bold 13.5px ${SANS}`, AMBER);
     trainPlate(ctx, W - 288, 84, 272, st);
-    minimap(ctx, W - 288, 156, 272, 128, st, t);
+    minimap(ctx, W - 288, 168, 272, 116, st, t);
     systemsPanel(ctx, W - 288, 292, 272, st);
     if (st.finalApproach) goAroundCard(ctx, W, st);
-    ledger(ctx, 392, H - 300, 392, 192, st, log);
+    ledger(ctx, 462, H - 276, 356, 176, st, log);
     decisionStrip(ctx, W, st);
     gaugeRow(ctx, W, H, st);
   } else {

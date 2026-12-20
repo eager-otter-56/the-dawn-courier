@@ -542,9 +542,8 @@ export function drawCockpit(ctx, W, H, st, t) {
     line(ctx, x - r * 0.52, y, x - r * 0.14, y, '#ffd24a', 5 * u);
     line(ctx, x + r * 0.14, y, x + r * 0.52, y, '#ffd24a', 5 * u);
     ell(ctx, x, y, 4.5 * u, 4.5 * u, '#ffd24a');
-    ctx.fillStyle = '#e8b96a'; ctx.font = `bold ${15 * u}px Georgia, serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText('HORIZON', x, y + r + 24 * u);
+    // label plate drawn after the stick (below) so the stick never
+    // strikes through the word
   }
   gauge(ctx, W * 0.665, gy, big, 'COMPASS', ((st.hdgDeg % 360) / 360),
         ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], '#9fd8ff');
@@ -552,17 +551,9 @@ export function drawCockpit(ctx, W, H, st, t) {
         ['0', '¼', '½', '¾', 'F'], st.fuel < 22 ? '#ff6a4a' : '#ffd9a0', true);
   gauge(ctx, W * 0.825, gy + 78 * u, small, 'RPM ×100', st.rpm * 16 / 18,
         ['0', '4', '8', '12', '16']);
-  gauge(ctx, W * 0.085, gy + 76 * u, small * 0.92, 'CLIMB', 0.5 + st.vspeed * 0.045,
+  gauge(ctx, W * 0.070, gy + 84 * u, small * 0.86, 'CLIMB', 0.5 + st.vspeed * 0.045,
         ['-10', '-5', '0', '5', '10']);
 
-  // brass maker's plate
-  const px = W * 0.5, py = H - 34 * u;
-  ctx.fillStyle = '#a87c2e';
-  ctx.beginPath(); ctx.roundRect(px - 168 * u, py - 17 * u, 336 * u, 34 * u, 6 * u); ctx.fill();
-  ctx.strokeStyle = '#6e4f16'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = '#3d2a08'; ctx.font = `bold ${19 * u}px Georgia, serif`;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('THE DAWN COURIER · No. 8 · PORT AUBE', px, py + 1);
 
   // throttle quadrant (left) + stick (centre bottom)
   const qx = W * 0.278, qy = H - 62 * u;
@@ -579,4 +570,20 @@ export function drawCockpit(ctx, W, H, st, t) {
   line(ctx, W * 0.5, H + 6, stickX, stickY, '#2e1c10', 13 * u);
   ell(ctx, stickX, stickY, 15 * u, 19 * u, WOOD, WOOD_DK, 2);
   ell(ctx, stickX, stickY - 12 * u, 8 * u, 7 * u, '#8a5a33');
+
+  // HORIZON label plate over the stick shaft
+  ctx.fillStyle = 'rgba(23,16,9,0.92)';
+  ctx.beginPath(); ctx.roundRect(W * 0.5 - 52 * u, gy + 82 * u, 104 * u, 24 * u, 6 * u); ctx.fill();
+  ctx.strokeStyle = 'rgba(217,164,65,0.7)'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = '#e8b96a'; ctx.font = `bold ${15 * u}px Georgia, serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('HORIZON', W * 0.5, gy + 95 * u);
+
+  // brass maker's plate (after stick, wide enough for its text)
+  const px = W * 0.5, py = H - 30 * u;
+  ctx.fillStyle = '#a87c2e';
+  ctx.beginPath(); ctx.roundRect(px - 215 * u, py - 16 * u, 430 * u, 32 * u, 6 * u); ctx.fill();
+  ctx.strokeStyle = '#6e4f16'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#3d2a08'; ctx.font = `bold ${17 * u}px Georgia, serif`;
+  ctx.fillText('THE DAWN COURIER · No. 8 · PORT AUBE', px, py + 1);
 }
