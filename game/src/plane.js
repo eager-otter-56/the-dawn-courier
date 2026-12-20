@@ -100,6 +100,12 @@ export function drawChasePlane(ctx, W, H, st, t) {
     }
   }
   line(ctx, cx - 104 * u, lowerY + gearDrop * u, cx + 104 * u, lowerY + gearDrop * u, '#3a2a1a', 6 * u);
+  // streamlined axle fairing between the wheels, sun catching its top
+  poly(ctx, [[cx - 96 * u, lowerY + (gearDrop - 7) * u], [cx + 96 * u, lowerY + (gearDrop - 7) * u],
+             [cx + 88 * u, lowerY + (gearDrop + 7) * u], [cx - 88 * u, lowerY + (gearDrop + 7) * u]],
+       '#8a6a44', 'rgba(60,38,18,0.7)', 1.6 * u);
+  line(ctx, cx - 94 * u, lowerY + (gearDrop - 6) * u, cx + 94 * u, lowerY + (gearDrop - 6) * u,
+       'rgba(255,214,140,0.85)', 2.4 * u);
   for (const s of [-1, 1]) {
     const wx = cx + s * 108 * u, wy = lowerY + (gearDrop + 4) * u;
     ell(ctx, wx, wy, 17 * u, 30 * u, '#241a12');
@@ -111,13 +117,19 @@ export function drawChasePlane(ctx, W, H, st, t) {
     ell(ctx, wx, wy, 4 * u, 6 * u, BRASS);
   }
 
-  // lower wing
-  wing(ctx, cx, lowerY, lowerSpan, chordL, 16 * u, 8 * u, false, st.roll * 0.9);
+  // lower wing, offset toward the sun side and sitting in the upper
+  // wing's shadow — the stagger that makes her read oblique, not flat
+  wing(ctx, cx + 17 * u, lowerY + 7 * u, lowerSpan, chordL, 16 * u, 8 * u, false, st.roll * 0.9);
+  ell(ctx, cx + 10 * u, lowerY - 8 * u, lowerSpan * 0.42, 26 * u, 'rgba(28,14,22,0.30)');
 
-  // tailplane + fin (nearest the camera, foreground bottom)
+  // tailplane + fin (nearest the camera, foreground bottom), swung a
+  // touch to the sun side so the near elevators foreshorten in perspective
   const tailY = cy + 148 * u;
-  ell(ctx, cx, tailY + 16 * u, W * 0.14, 20 * u, 'rgba(30,16,24,0.22)');
-  wing(ctx, cx, tailY, W * 0.30, 46 * u, 4 * u, 6 * u, false, st.roll * 0.55);
+  ell(ctx, cx + 18 * u, tailY + 16 * u, W * 0.14, 20 * u, 'rgba(30,16,24,0.22)');
+  wing(ctx, cx + 24 * u, tailY, W * 0.30, 46 * u, 4 * u, 6 * u, false, st.roll * 0.55);
+  // elevator hinge + trim tab on the near (right) half
+  line(ctx, cx + 30 * u, tailY + 13 * u, cx + 24 * u + W * 0.135, tailY + 4 * u,
+       'rgba(90,55,25,0.6)', 2 * u);
   // fuselage: tapering from tail (wide, near) to nose (far)
   const noseY = cy - 118 * u;
   const fg = ctx.createLinearGradient(cx - 52 * u, 0, cx + 52 * u, 0);
@@ -152,6 +164,30 @@ export function drawChasePlane(ctx, W, H, st, t) {
   ctx.fillStyle = CRIMSON; ctx.font = `bold ${15 * u}px Georgia, serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('✉', cx, cy + 103 * u);
+  // frame stations marching down the hull + a side door and registration
+  // on the sunlit flank: the visible side of the machine, not a plan view
+  for (let i = 0; i < 6; i++) {
+    const f = i / 5, fy = cy - 34 * u + f * 168 * u;
+    const fw = (47 - Math.abs(f - 0.32) * 44) * u;
+    ctx.beginPath();
+    ctx.ellipse(cx + 3 * u, fy, fw, 9 * u, 0, Math.PI * 0.08, Math.PI * 0.92);
+    ctx.strokeStyle = 'rgba(52,10,8,0.38)'; ctx.lineWidth = 1.7 * u; ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(cx + 3 * u, fy - 2.4 * u, fw, 9 * u, 0, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.strokeStyle = 'rgba(255,170,110,0.30)'; ctx.lineWidth = 1.3 * u; ctx.stroke();
+  }
+  poly(ctx, [[cx + 24 * u, cy + 6 * u], [cx + 43 * u, cy + 12 * u],
+             [cx + 41 * u, cy + 52 * u], [cx + 22 * u, cy + 48 * u]],
+       'rgba(255,160,100,0.13)', 'rgba(52,10,8,0.55)', 1.8 * u);
+  ell(ctx, cx + 38 * u, cy + 30 * u, 3 * u, 3 * u, BRASS);
+  ctx.save();
+  ctx.translate(cx + 31 * u, cy + 88 * u);
+  ctx.rotate(Math.PI / 2 - 0.10);
+  ctx.fillStyle = 'rgba(247,232,196,0.92)';
+  ctx.font = `bold ${13.5 * u}px Georgia, serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('G · DAWN', 0, 0);
+  ctx.restore();
 
   // fin with tricolour stripes
   const finTop = tailY - 96 * u;

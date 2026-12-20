@@ -62,6 +62,7 @@ function resetFlight() {
     altFt: 0, spdKt: 0, hdgDeg: 90, rpm: 0.7, timeStr: '00:00',
     warnedFuel: false, missedRing: false, prevRingSide: null,
     flaps: false, braking: false, chain: 0, ringBonus: 0, trace: [], traceT: 0,
+    drop: null,
   });
   log = []; particles = []; result = null;
   addLog('Engine started — rotary coughing awake');
@@ -246,6 +247,10 @@ function checkRing() {
     st.missedRing = false;
     audio.chime();
     burst(r.x, r.y, r.z, 42, '#ffd24a');
+    // the sack goes over the side under a little parachute
+    st.drop = { x: st.pos.x, y: st.pos.y - 6, z: st.pos.z,
+                vx: Math.sin(st.hdg) * st.speed * 0.55, vy: -3,
+                vz: Math.cos(st.hdg) * st.speed * 0.55, age: 0 };
     if (st.ringIdx < RINGS.length) {
       addLog(`✉ Sack ${st.ringIdx} delivered — ${quality}! Next: ${RINGS[st.ringIdx].name}`, true);
     } else {
@@ -498,22 +503,33 @@ function terrainColor(h, slope, x, z, t) {
     c = mixRgb([16, 56, 100], [36, 130, 154], clamp((h + 26) / 26, 0, 1));
     if (h > -2.4) c = mixRgb(c, [240, 226, 190], clamp((h + 2.4) / 2.8, 0, 1) * 0.75);
     const cell = hash2(Math.floor(x / 55), Math.floor(z / 55) + Math.floor(t * 1.6) * 131);
-    const eastness = clamp((x - cam.pos.x) / 2200, 0, 1);
-    if (cell > 0.84 && eastness > 0.08) {
-      c = mixRgb(c, [255, 208, 122], Math.min(0.88, (cell - 0.84) * 6.5) * eastness);
+    const eastness = clamp((x - cam.pos.x) / 1800 + 0.25, 0, 1);
+    if (cell > 0.76 && eastness > 0.08) {
+      c = mixRgb(c, [255, 208, 122], Math.min(0.9, (cell - 0.76) * 5.2) * eastness);
     }
+    // long dawn swell bands so the bay reads as moving water, not a slab
+    const swell = 0.5 + 0.5 * Math.sin((x * 0.6 + z) / 95 + t * 0.7);
+    c = mixRgb(c, [120, 190, 205], swell * 0.16);
     // broad sun-path sheen on the water toward the sunrise
     const azSun = Math.cos(Math.atan2(x - cam.pos.x, z - cam.pos.z) - SUN_AZ);
     if (azSun > 0.72) c = mixRgb(c, [255, 186, 104], (azSun - 0.72) * 0.5);
     return c;
   }
-  if (h < 3.2) c = [236, 210, 162];                                    // beach
+  if (h < 3.2) {                                                       // beach + foam edge
+    c = mixRgb([236, 210, 162], [250, 240, 214], clamp((3.2 - h) / 3.2, 0, 1) * 0.7);
+    if (slope > 0.5) c = mixRgb(c, [122, 96, 78], 0.55);              // cliff foot
+  }
+  else if (slope > 0.62 && h < 128) {                                  // bare rock faces
+    const n = fbm(x / 160 + 3, z / 160 + 8);
+    c = mixRgb([140, 108, 84], [96, 76, 66], clamp((slope - 0.62) * 1.6, 0, 1) * 0.7 + n * 0.3);
+    c = mixRgb(c, [255, 190, 120], 0.10);
+  }
   else if (h < 50 && slope < 0.42) {                                   // patchwork fields
     // irregular parcels: warp the grid so field sizes/edges vary and the
     // quilt stops reading as a checkerboard
     const wx = x + 120 * Math.sin(z / 430) + 60 * Math.sin(z / 151 + 2);
     const wz = z + 110 * Math.cos(x / 470) + 55 * Math.sin(x / 173);
-    const cx = Math.floor(wx / 205), cz = Math.floor(wz / 205);
+    const cx = Math.floor(wx / 268), cz = Math.floor(wz / 268);
     const fh = hash2(cx, cz);
     c = FIELD_PALETTE[Math.floor(fh * FIELD_PALETTE.length)];
     c = mixRgb(c, [152, 156, 84], 0.28); // pull parcels toward one dawn family
@@ -526,7 +542,7 @@ function terrainColor(h, slope, x, z, t) {
     const rows = 0.5 + 0.5 * Math.sin(rowDir / 7.5 + fh * 40);
     c = mixRgb(c, [60, 66, 34], rows * 0.16);
     // hedgerows: dark tree lines on parcel edges, broken by gaps
-    const fx = Math.abs(((wx / 205) % 1 + 1) % 1 - 0.5), fz = Math.abs(((wz / 205) % 1 + 1) % 1 - 0.5);
+    const fx = Math.abs(((wx / 268) % 1 + 1) % 1 - 0.5), fz = Math.abs(((wz / 268) % 1 + 1) % 1 - 0.5);
     const edge = Math.max(fx, fz);
     if (edge > 0.472) {
       const gap = hash2(Math.floor(x / 46), Math.floor(z / 46));
@@ -543,7 +559,7 @@ function terrainColor(h, slope, x, z, t) {
 }
 
 function drawTerrain(t) {
-  const rows = 54, cols = 60;
+  const rows = 72, cols = 76;
   const fx = Math.sin(cam.hdg), fz = Math.cos(cam.hdg);
   const rx = Math.cos(cam.hdg), rz = -Math.sin(cam.hdg);
   const grid = [];
@@ -568,12 +584,15 @@ function drawTerrain(t) {
       const dist = Math.hypot(cxp - cam.pos.x, czp - cam.pos.z);
       const slope = Math.max(Math.abs(b.h - a.h), Math.abs(d.h - a.h)) /
         Math.max(18, Math.hypot(b.x - a.x, b.z - a.z));
-      let col = terrainColor(ch, slope, cxp, czp, t);
+      // shoreline cells take the water/beach colour of their lowest
+      // corner, so the coast reads as one edge, not blue checkerboard
+      const minH = Math.min(a.h, b.h, c.h, d.h);
+      let col = terrainColor(minH < 0.4 && ch < 9 ? minH : ch, slope, cxp, czp, t);
       // low-sun hillshade: east faces flare warm, west faces fall cool —
       // this is what makes the hills read as relief instead of a quilt
       const grad = ((b.h - a.h) + (c.h - d.h)) / 2;
-      const shade = clamp(1 + grad / 62, 0.52, 1.38);
-      const warmSide = clamp(grad / 26, 0, 1), coolSide = clamp(-grad / 26, 0, 1);
+      const shade = clamp(1 + grad / 44, 0.42, 1.48);
+      const warmSide = clamp(grad / 20, 0, 1), coolSide = clamp(-grad / 20, 0, 1);
       col = [col[0] * shade * (1.06 + warmSide * 0.16 - coolSide * 0.10),
              col[1] * shade * (0.97 + warmSide * 0.05),
              col[2] * shade * (0.86 - warmSide * 0.10 + coolSide * 0.22)];
@@ -618,9 +637,17 @@ function drawRiverRunway(t) {
       const bx = x1 + dx * (k + 1) / steps, bz = z1 + dz * (k + 1) / steps;
       const ay = Math.max(heightAt(ax, az), 0) + 1.1;
       const by = Math.max(heightAt(bx, bz), 0) + 1.1;
+      // dark wet banks either side, then the water, then a dawn glitter
+      // thread down the middle so the river reads as a cut in the land
+      poly3([[ax - nx * 1.9, ay - 0.5, az - nz * 1.9], [ax + nx * 1.9, ay - 0.5, az + nz * 1.9],
+             [bx + nx * 1.9, by - 0.5, bz + nz * 1.9], [bx - nx * 1.9, by - 0.5, bz - nz * 1.9]],
+            'rgba(64,72,44,0.95)');
       poly3([[ax - nx, ay, az - nz], [ax + nx, ay, az + nz],
              [bx + nx, by, bz + nz], [bx - nx, by, bz - nz]],
-            'rgba(52,118,150,0.9)');
+            'rgba(46,116,152,0.94)');
+      poly3([[ax - nx * 0.34, ay + 0.25, az - nz * 0.34], [ax + nx * 0.34, ay + 0.25, az + nz * 0.34],
+             [bx + nx * 0.34, by + 0.25, bz + nz * 0.34], [bx - nx * 0.34, by + 0.25, bz - nz * 0.34]],
+            'rgba(255,205,130,0.38)');
     }
   }
   // runway strip
@@ -1327,12 +1354,76 @@ function drawDawnAir(t) {
   ctx.fillStyle = cool; ctx.fillRect(0, 0, W, H);
 }
 
+// The mail sack under its parachute, swinging down to the island below.
+function drawDrop(t, dt) {
+  const d = st.drop;
+  if (!d) return;
+  d.age += dt;
+  d.vy = Math.max(d.vy - 9.8 * dt, -7.5); // canopy catches, then floats
+  d.vx *= (1 - dt * 0.55); d.vz *= (1 - dt * 0.55);
+  d.x += (d.vx + 3.4) * dt; d.y += d.vy * dt; d.z += (d.vz - 2.4) * dt;
+  if (d.y < Math.max(heightAt(d.x, d.z), 0) + 2 || d.age > 26) { st.drop = null; return; }
+  const sway = Math.sin(t * 1.7) * 2.2;
+  const p = project(d.x + sway, d.y, d.z);
+  if (!p) return;
+  const s = clamp(p.s, 0.25, 2.1);
+  const cx = p.x, cy = p.y;
+  const cw = 27 * s, chh = 13.5 * s; // canopy
+  // shroud lines first, sack hanging below
+  ctx.strokeStyle = 'rgba(240,230,205,0.85)';
+  ctx.lineWidth = Math.max(1, 0.8 * s);
+  for (const f of [-1, -0.5, 0, 0.5, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + f * cw, cy - chh * (1 - Math.abs(f) * 0.45));
+    ctx.lineTo(cx + sway * 1.6 * s, cy + 17 * s);
+    ctx.stroke();
+  }
+  // canopy: cream gores with crimson panels, dawn-lit rim
+  for (let i = 0; i < 6; i++) {
+    const a0 = Math.PI * (i / 6), a1 = Math.PI * ((i + 1) / 6);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.ellipse(cx, cy, cw, chh, 0, Math.PI + a0, Math.PI + a1);
+    ctx.closePath();
+    ctx.fillStyle = i % 2 ? '#b03a2a' : '#f2e3c2';
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, cw, chh, 0, Math.PI * 1.08, Math.PI * 1.92);
+  ctx.strokeStyle = 'rgba(255,214,140,0.95)';
+  ctx.lineWidth = Math.max(1.4, 1.6 * s); ctx.stroke();
+  // the sack itself, stencilled MAIL
+  const sx = cx + sway * 1.6 * s, sy = cy + 17 * s;
+  ctx.beginPath();
+  ctx.ellipse(sx, sy + 8 * s, 10.5 * s, 9 * s, sway * 0.02, 0, Math.PI * 2);
+  ctx.fillStyle = '#cbb27f'; ctx.fill();
+  ctx.strokeStyle = '#8a6f42'; ctx.lineWidth = Math.max(1, s); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(sx - 8 * s, sy + 3 * s); ctx.lineTo(sx + 8 * s, sy + 3 * s);
+  ctx.stroke();
+  if (s > 0.85) {
+    ctx.fillStyle = '#5d4020';
+    ctx.font = `bold ${8.5 * s}px Georgia, serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('MAIL', sx, sy + 9.5 * s);
+  }
+  // its shadow racing over the water/fields below
+  const gy = Math.max(heightAt(d.x, d.z), 0);
+  const sp = project(d.x - 26, gy + 0.7, d.z - 6);
+  if (sp) {
+    ctx.beginPath();
+    ctx.ellipse(sp.x, sp.y, 13 * sp.s, 4 * sp.s, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(20,16,30,0.28)'; ctx.fill();
+  }
+}
+
 function render(t, dt) {
   makeCamera();
   drawSky(t);
   drawTerrain(t);
   drawRiverRunway(t);
   drawObjects(t);
+  drawDrop(t, dt);
   drawCloudsBirdsParticles(t, dt);
   if (phase !== 'result') drawDawnAir(t);
   if (phase !== 'title') drawRings(t); // after clouds: ring reads brightest
@@ -1372,11 +1463,15 @@ function setupShot(name) {
     st.hdg = 97 * DEG; st.roll = 0.34; st.pitch = 0.05; st.slip = 5.2;
     st.speed = 41; st.throttle = 0.72; st.ringIdx = 1;
   } else if (name === 'chase') {
-    // cover composition: banked over the harbour bay toward ring 2, so
-    // Harbour Town roofs + glittering harbour water + lighthouse sit
-    // under the ring near a rule-of-thirds point, one sack delivered
+    // cover composition (v6): v5's banked run at ring 2, but the harbour
+    // inlet now reaches east of the lighthouse under the ring and the
+    // south bay bites further north, so glittering water and the coast
+    // carry the right of the frame behind Harbour Town's roofs
     Object.assign(st.pos, { x: -175, y: 252, z: -835 });
     st.hdg = 64 * DEG; st.roll = 0.44; st.pitch = 0.07;
+    // signature moment: a sack under its parachute, swinging down
+    // toward the town outskirts below the ring
+    st.drop = { x: 350, y: 188, z: -650, vx: 2, vy: -7, vz: -3, age: 2.1 };
     st.speed = 41.7; st.throttle = 0.72; st.ringIdx = 1; st.vspeed = 0;
     st.fuel = 78; st.time = 107; st.score = 1250;
     log = [

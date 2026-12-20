@@ -96,12 +96,15 @@ export function heightAt(x, z) {
     h += (fbm(x / 130 + 31, z / 130 + 17) - 0.5) * 17 * mask;
   }
   // Carve the harbour water the gaussian islands otherwise bridge over:
-  // the western channel on the approach, and the bay south of the town.
+  // the western channel on the approach, the bay south of the town, and
+  // the harbour inlet east of the lighthouse, under the second ring —
+  // the water the mail route actually flies over.
   for (const bay of [{ x: -1800, z: -980, rx: 680, rz: 560 },
-                     { x: 700, z: -1520, rx: 950, rz: 430 }]) {
+                     { x: 700, z: -1450, rx: 950, rz: 520 },
+                     { x: 1150, z: -380, rx: 560, rz: 430 }]) {
     const bd = Math.hypot((x - bay.x) / bay.rx, (z - bay.z) / bay.rz);
-    if (bd < 1.25) {
-      const t = smoothstep(1.25, 0.72, bd);
+    if (bd < 1.12) {
+      const t = smoothstep(1.12, 0.60, bd);
       h = h * (1 - t) + (-19) * t;
     }
   }
