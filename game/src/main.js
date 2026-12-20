@@ -38,6 +38,9 @@ let phase = 'title'; // title | fly | result
 let paused = false, showHelp = false;
 let result = null;
 let simT = 0;
+// between-sortie economy: repairs cost train-clock minutes, or the
+// torn canvas flies again as-is (chosen on the result screen, keys 1/2)
+let carryParts = null, nextDelayMin = 0;
 
 function fmtTime(s) {
   const m = Math.floor(s / 60), ss = Math.floor(s % 60);
@@ -46,6 +49,21 @@ function fmtTime(s) {
 function addLog(msg, hot) {
   log.push({ time: fmtTime(st.time || 0), msg, hot: !!hot });
   if (log.length > 14) log.shift();
+}
+
+function syncDamage() {
+  const q = st.parts;
+  st.damage = Math.round(100 - (q.canvas * 0.35 + q.engine * 0.25 +
+                                q.gear * 0.2 + q.rigging * 0.2));
+}
+function damagePart(part, amount, msg) {
+  const before = Math.round(st.parts[part]);
+  st.parts[part] = Math.max(0, st.parts[part] - amount);
+  syncDamage();
+  if (msg && Math.round(st.parts[part]) < before) {
+    st.incidents.push({ time: fmtTime(st.time), msg });
+    addLog(msg, true);
+  }
 }
 
 function resetFlight() {
@@ -63,8 +81,18 @@ function resetFlight() {
     warnedFuel: false, missedRing: false, prevRingSide: null,
     flaps: false, braking: false, chain: 0, ringBonus: 0, trace: [], traceT: 0,
     drop: null, morning: 0,
+    // component condition (%), incident log, and the mail-train clock:
+    // takeoff 06:31, train departs Port Aube 06:39 (trainAt seconds)
+    parts: carryParts ? { ...carryParts }
+      : { canvas: 100, engine: 100, gear: 100, rigging: 100 },
+    incidents: [], goArounds: 0, trainAt: 480, trainLeft: 480,
+    repairChoice: null, wakeCooldown: 0, diveWarned: false,
   });
+  if (nextDelayMin > 0) st.time = nextDelayMin * 60;
+  carryParts = null; nextDelayMin = 0;
+  syncDamage();
   log = []; particles = []; result = null;
+  if (st.time > 0) addLog(`Repairs took ${Math.round(st.time / 60)} min — train clock running`, true);
   addLog('Engine started — rotary coughing awake');
   addLog('Mail aboard: 8 sacks for the islands');
   addLog('Wind NW 8 kt · dawn clear over Port Aube');
@@ -90,6 +118,7 @@ function updateDerived(dt) {
   st.hdgDeg = ((st.hdg / DEG) % 360 + 360) % 360;
   st.rpm = st.fuel > 0 ? 0.22 + st.throttle * 0.78 : Math.max(0.06, st.rpm - dt * 0.2);
   st.timeStr = fmtTime(st.time);
+  st.trainLeft = st.trainAt - st.time;
   const tp = targetPoint();
   const dx = tp.x - st.pos.x, dz = tp.z - st.pos.z;
   st.ringDist = Math.hypot(dx, dz, (tp.y || 0) - st.pos.y);
@@ -117,6 +146,29 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyP' && phase === 'fly') paused = !paused;
   if (e.code === 'KeyH') showHelp = !showHelp;
   if (e.code === 'KeyM') addLog(audio.toggleMute() ? 'Sound off' : 'Sound on');
+  if (e.code === 'KeyG' && phase === 'fly' && st.finalApproach && !st.landed) {
+    // go around: full throttle, climb away, come back — costs ~2 min
+    // of train clock and 250 pts, saves the gear if the sink is bad
+    st.goArounds++;
+    st.throttle = 1; st.pitch = Math.max(st.pitch, 0.16);
+    st.score = Math.max(0, st.score - 250);
+    addLog(`Go-around! Full throttle — train margin ${fmtTime(Math.max(0, st.trainLeft))} and shrinking`, true);
+    audio.fanfare();
+  }
+  if (phase === 'result' && (e.code === 'Digit1' || e.code === 'Digit2')) {
+    if (e.code === 'Digit1') {
+      st.repairChoice = 'repair';
+      carryParts = { canvas: 100, engine: 100, gear: 100, rigging: 100 };
+      nextDelayMin = 6;
+    } else {
+      st.repairChoice = 'fly-torn';
+      carryParts = { ...st.parts };
+      nextDelayMin = 0;
+    }
+    statusEl.textContent = st.repairChoice === 'repair'
+      ? 'Canvas repair booked: 6 minutes against the train clock. Enter to fly.'
+      : 'Flying torn: no delay, canvas stays as-is. Enter to fly.';
+  }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 canvas.addEventListener('pointerdown', () => {
@@ -209,9 +261,25 @@ function stepPhysics(dt) {
   st.time += dt;
   burnFuel(dt);
 
-  if (st.speed > 57) { // dive buffet strains the airframe
-    st.damage = Math.min(100, st.damage + dt * 2.2);
+  if (st.speed > 57) { // dive buffet strains the rigging wires
+    damagePart('rigging', dt * 2.2,
+      st.diveWarned ? null : 'Dive buffet — rigging wires stretching');
+    st.diveWarned = true;
     if (Math.random() < dt * 0.5) addLog('Rigging singing — ease the dive!');
+  }
+  // rival's wake: blunder through it and the canvas pays
+  st.wakeCooldown = Math.max(0, st.wakeCooldown - dt);
+  if (st.ringIdx < RINGS.length && st.wakeCooldown === 0) {
+    const tp = RINGS[st.ringIdx];
+    const a = 3.05 + (simT - 12.34) * 0.07;
+    const rx = tp.x + Math.cos(a) * 300, rz = tp.z + Math.sin(a) * 300;
+    const ry = (tp.y || 280) + 28;
+    if (Math.hypot(st.pos.x - rx, st.pos.y - ry, st.pos.z - rz) < 72) {
+      st.wakeCooldown = 25;
+      damagePart('canvas', 9, 'Rival wake — canvas torn, holding');
+      damagePart('rigging', 4, null);
+      st.roll += 0.22;
+    }
   }
   checkRing();
   checkGroundContact(groundY);
@@ -262,7 +330,12 @@ function checkRing() {
   }
   if (crossed && radial >= RING_R && !st.missedRing) {
     st.missedRing = true;
-    addLog('Missed the ring — circle back for it');
+    if (radial < RING_R + 24) {
+      damagePart('canvas', 18, 'Clipped the ring — canvas torn');
+      burst(st.pos.x, st.pos.y, st.pos.z, 26, '#f2e3c2');
+    } else {
+      addLog('Missed the ring — circle back for it');
+    }
   }
   st.prevRingSide = side;
 }
@@ -275,7 +348,9 @@ function checkGroundContact(groundY) {
   const hard = st.vspeed < -7 || Math.abs(st.roll) > 0.62 || st.speed > 52;
   st.pos.y = groundY + 2.2;
   if (hard || st.vspeed < -11) {
-    st.damage = 100;
+    st.parts = { canvas: 12, engine: 20, gear: 4, rigging: 30 };
+    syncDamage();
+    st.incidents.push({ time: fmtTime(st.time), msg: 'Wrecked on arrival — airframe written off' });
     audio.thud(true);
     burst(st.pos.x, st.pos.y + 3, st.pos.z, 70, '#ff8a4a');
     finishFlight({ kind: inWater ? 'ditched-hard' : 'crash', onRunway });
@@ -286,7 +361,12 @@ function checkGroundContact(groundY) {
     : st.vspeed > -3.2 ? 'FIRM BUT FAIR'
     : st.vspeed > -5 ? 'HEAVY ARRIVAL' : 'CRUNCHED THE GEAR';
   const dmg = clamp((-st.vspeed - 2.6) * 7, 0, 42) + (onRunway ? 0 : 12) + (inWater ? 18 : 0);
-  st.damage = Math.min(100, st.damage + dmg);
+  if (dmg > 2) {
+    damagePart('gear', dmg * 0.8,
+      `Heavy arrival — gear strained (${Math.round(st.parts.gear - dmg * 0.8)}%)`);
+    damagePart('canvas', dmg * 0.3, null);
+    if (inWater) damagePart('engine', 22, 'Engine drowned — salt water in the cylinders');
+  }
   st.landed = true;
   st.onGround = true;
   st.touchdown = {
@@ -315,28 +395,50 @@ function finishFlight(td) {
   } else if (td.kind === 'field') landingBonus = 300;
   else if (td.kind === 'ditched') landingBonus = 150;
   const damagePenalty = Math.round(st.damage * 14);
-  const total = Math.max(0, st.score + timeBonus + fuelBonus + landingBonus - damagePenalty);
+  // the mail train: land before 06:39 and the sacks make the connection
+  // at full rate; miss it and they go at local rate, plus a score hit
+  const trainMargin = st.trainAt - st.time;
+  const trainBonus = trainMargin >= 0 ? Math.round(trainMargin * 2)
+                                       : Math.round(trainMargin * 6);
+  const total = Math.max(0, st.score + timeBonus + fuelBonus + landingBonus
+                             - damagePenalty + trainBonus);
   const grade = td.kind === 'crash' || td.kind === 'ditched-hard' ? '—'
-    : total >= 12500 ? 'S' : total >= 10500 ? 'A' : total >= 8200 ? 'B'
+    : total >= 12000 ? 'S' : total >= 10500 ? 'A' : total >= 8200 ? 'B'
     : total >= 5500 ? 'C' : 'D';
-  const sackPay = ringsDone * 42;
+  const sackPay = Math.round(ringsDone * 42 * (trainMargin >= 0 ? 1 : 0.55));
   const ringPay = Math.round((st.ringBonus || 0) / 28);
   const landingPay = Math.round(landingBonus / 20);
-  const timePay = Math.round(timeBonus / 90);
+  const timePay = trainMargin >= 0 ? Math.round(trainMargin / 3) : 0;
   const fuelCost = Math.round((100 - st.fuel) * 0.14);
-  const repairCost = Math.round(st.damage * 0.9);
+  const q = st.parts;
+  const repairCost = Math.round((100 - q.canvas) * 0.9 + (100 - q.rigging) * 0.5 +
+                                (100 - q.gear) * 0.7 + (100 - q.engine) * 0.8);
   const net = sackPay + ringPay + landingPay + timePay - fuelCost - repairCost;
+  // 18 feats on the post-office board; count what this round earned
+  const feats = [
+    ringsDone === 8, (st.chain || 0) >= 3, (st.ringBonus || 0) >= 1500,
+    td.kind === 'runway', td.grade === 'GREASED IT ON',
+    td.kind === 'runway' && td.centre < 12, trainMargin > 60,
+    trainMargin > 120, st.fuel > 30, st.fuel > 15,
+    q.canvas >= 80, q.gear >= 95, st.goArounds === 0,
+    st.time < 420, st.score >= 9000, ringsDone >= 6,
+    st.incidents.length <= 1, total >= 12000,
+  ].filter(Boolean).length;
   const achievements = [];
   if (td.kind === 'runway' && td.centre < 12) achievements.push('On the Numbers: touch down within 3 m of centreline');
   if (ringsDone === 8) achievements.push('Full Round: all 8 sacks delivered before sunrise');
-  if (st.damage < 1) achievements.push('Not a Scratch: finish a sortie with zero damage');
+  if (trainMargin >= 0) achievements.push(`Beat the Train: sacks aboard with ${fmtTime(trainMargin)} to spare`);
+  if (q.canvas >= 95 && q.gear >= 95) achievements.push('Not a Scratch: finish a sortie with zero damage');
   if ((st.chain || 0) >= 3) achievements.push(`Clean Threading: ${st.chain} rings in a row, GREAT or better`);
   if (st.fuel > 30) achievements.push('Frugal Rotary: land with a third of the tank in hand');
   if (achievements.length === 0) achievements.push('The mail got through — that is the whole job');
   result = { td, ringsDone, timeBonus, fuelBonus, landingBonus, damagePenalty, total, grade,
              sackPay, ringPay, landingPay, timePay, fuelCost, repairCost, net,
+             trainMargin, trainBonus, feats, featsTotal: 18,
+             incidents: [...st.incidents],
              balance: 2840 + net, achievements: achievements.slice(0, 4) };
   st.score = total;
+  carryParts = { ...st.parts }; nextDelayMin = 0; // default: fly torn
   statusEl.textContent = `Flight finished. Score ${total}.`;
 }
 
@@ -1078,7 +1180,8 @@ function drawTitle(t) {
     'Eight sacks of mail, one canvas-and-wire',
     'biplane, and a sunrise to beat. Thread the',
     'golden rings around the archipelago — then',
-    'bring her home to the harbour runway.',
+    'beat the 06:39 mail train home. Torn canvas',
+    'can be repaired, but repairs eat the clock.',
   ];
   lines.forEach((l, i) => ctx.fillText(l, 54, 332 + i * 34));
   // route stops
@@ -1098,7 +1201,7 @@ function drawTitle(t) {
   ctx.fillStyle = 'rgba(255,240,214,0.95)';
   ctx.fillText('↑ ↓ / W S   pitch        ← → / A D   bank & turn', 54, 636);
   ctx.fillText('Shift / Ctrl   throttle     Space   flaps & brake', 54, 666);
-  ctx.fillText('C   cockpit view     R   restart     H   help', 54, 696);
+  ctx.fillText('C   cockpit view     G   go around     R   restart     H   help', 54, 696);
   if (Math.floor(t * 1.6) % 2 === 0) {
     ctx.font = 'bold 30px Georgia, serif'; ctx.fillStyle = '#ffd24a';
     ctx.fillText('▶  PRESS ENTER TO FLY', 54, 752);
@@ -1134,7 +1237,10 @@ function drawResult(t) {
     : td.kind === 'field' ? 'Down in a Field'
     : 'Delivered — Port Aube Aerodrome';
   txt(headline, 48, 52, `bold 42px ${SERIF}`, INK);
-  txt(`Dawn round · canvas-and-wire biplane · ${fmtTime(st.time)} airborne clock · par 5:00`,
+  txt(`Dawn round · ${fmtTime(st.time)} airborne · mail train 06:39 — ` +
+      (result.trainMargin >= 0
+        ? `CAUGHT, ${fmtTime(result.trainMargin)} to spare`
+        : `MISSED by ${fmtTime(-result.trainMargin)}, local rate paid`),
       50, 92, `bold 17px ${SANS}`, GOLD);
 
   // flight recorder graph
@@ -1221,7 +1327,7 @@ function drawResult(t) {
   for (const r of [26, 19]) {
     ctx.beginPath(); ctx.arc(52, -34, r, 0, Math.PI * 2); ctx.stroke();
   }
-  txt('06:38', 52, -34, `bold 11px ${SANS}`, 'rgba(40,36,60,0.7)', 'center');
+  txt('06:52', 52, -34, `bold 11px ${SANS}`, 'rgba(40,36,60,0.7)', 'center');
   ctx.restore();
 
   // pay & repairs ledger
@@ -1232,12 +1338,15 @@ function drawResult(t) {
     [`Delivery pay — ${result.ringsDone} sacks of mail`, `+${result.sackPay} cr`],
     [`Rings threaded × ${result.ringsDone}`, `+${result.ringPay} cr`],
     [`Landing grade ${result.grade} bonus`, `+${result.landingPay} cr`],
-    ['Beat the sunrise clock', `+${result.timePay} cr`],
+    [result.trainMargin >= 0
+       ? `Beat the 06:39 train by ${fmtTime(result.trainMargin)}`
+       : 'Missed the train — local rate',
+     `${result.timePay >= 0 ? '+' : ''}${result.timePay} cr`],
     [`Fuel burned ${((100 - st.fuel) * 1.4).toFixed(1)} L`, `-${result.fuelCost} cr`],
-    [`Chain bonus — best streak x${Math.max(1, st.chain || 1)}`, `+${st.ringBonus || 0} pts`],
-    ['Fuel reserve bonus', `+${result.fuelBonus} pts`],
   ];
-  if (result.repairCost > 0) rows.push(['Repairs — rigging & canvas', `-${result.repairCost} cr`]);
+  if (result.repairCost > 0) rows.push(
+    ['Repairs — canvas & rigging',
+     `-${result.repairCost} cr`]);
   rows.forEach(([label, val], i) => {
     const ry = ly + 60 + i * 28;
     txt(label, lx + 20, ry, `16.5px ${SANS}`, INK);
@@ -1265,27 +1374,48 @@ function drawResult(t) {
       : '"The mail must go through — rain, front or wedding cake."',
       50, 514, `italic 17px ${SERIF}`, 'rgba(255,240,214,0.92)');
   result.achievements.forEach((a, i) => {
-    txt(`★ ACHIEVEMENT — ${a}`, 50, 552 + i * 30, `bold 16.5px ${SANS}`, GOLD);
+    txt(`★ ACHIEVEMENT — ${a}`, 50, 544 + i * 28, `bold 16.5px ${SANS}`, GOLD);
   });
+  const incY = 544 + result.achievements.length * 28 + 8;
+  txt(result.incidents.length
+      ? `INCIDENT LOG — ${result.incidents.map((e) => `${e.time} ${e.msg}`).join(' · ')}`
+      : 'INCIDENT LOG — a clean round, nothing bent',
+      50, incY, `bold 15px ${SANS}`, '#ff9a7a');
+  txt(`FEATS ${result.feats} / ${result.featsTotal} on the post-office board` +
+      (st.goArounds ? ` · ${st.goArounds} go-around${st.goArounds > 1 ? 's' : ''}` : ''),
+      50, incY + 28, `bold 16px ${SANS}`, TEAL);
 
   // airframe report
   const ax = 876, ay = 446, aw = 356;
-  panel(ax, ay, aw, 180);
-  txt('AIRFRAME REPORT', ax + 20, ay + 26, `bold 16px ${SANS}`, AMBER);
-  const parts = [['Engine', st.damage * 0.7], ['Propeller', st.damage * 0.5],
-                 ['Left wing', st.damage], ['Right wing', st.damage * 0.9],
-                 ['Tail', st.damage * 0.6], ['Gear', st.damage * 1.25]];
-  parts.forEach(([label, dmg], i) => {
+  panel(ax, ay, aw, 138);
+  txt('AIRFRAME REPORT', ax + 20, ay + 24, `bold 16px ${SANS}`, AMBER);
+  const parts = [['Canvas', st.parts.canvas], ['Engine', st.parts.engine],
+                 ['Gear', st.parts.gear], ['Rigging', st.parts.rigging]];
+  parts.forEach(([label, cond], i) => {
     const col = i % 2, row = (i / 2) | 0;
-    const px = ax + 20 + col * 172, py = ay + 62 + row * 46;
-    const pct = Math.max(0, Math.round(100 - dmg));
+    const px = ax + 20 + col * 172, py = ay + 56 + row * 44;
+    const pct = Math.max(0, Math.round(cond));
     txt(label, px, py, `15px ${SANS}`, INK);
     txt(`${pct}%`, px + 152, py, `bold 14px ${SANS}`, INK, 'right');
     ctx.beginPath(); ctx.roundRect(px, py + 12, 152, 9, 4.5);
     ctx.fillStyle = 'rgba(255,246,224,0.14)'; ctx.fill();
     ctx.beginPath(); ctx.roundRect(px, py + 12, 152 * pct / 100, 9, 4.5);
-    ctx.fillStyle = pct > 70 ? GREEN : pct > 40 ? AMBER : '#e0523a'; ctx.fill();
+    ctx.fillStyle = pct >= 95 ? GREEN : pct > 55 ? AMBER : '#e0523a'; ctx.fill();
   });
+
+  // turnaround: repair against the train clock, or fly torn (keys 1/2)
+  const tx = 876, ty = 596, tw = 356;
+  panel(tx, ty, tw, 92);
+  txt('TURNAROUND — NEXT ROUND', tx + 20, ty + 20, `bold 15px ${SANS}`, AMBER);
+  const card = (cx, key, head, sub, chosen) => {
+    ctx.beginPath(); ctx.roundRect(cx, ty + 34, 162, 46, 9);
+    ctx.fillStyle = chosen ? 'rgba(87,217,119,0.28)' : 'rgba(255,246,224,0.08)'; ctx.fill();
+    ctx.strokeStyle = chosen ? GREEN : 'rgba(255,190,110,0.55)'; ctx.lineWidth = 1.8; ctx.stroke();
+    txt(`${key} ${head}`, cx + 81, ty + 50, `bold 15.5px ${SANS}`, INK, 'center');
+    txt(sub, cx + 81, ty + 70, `bold 12.5px ${SANS}`, 'rgba(255,240,214,0.85)', 'center');
+  };
+  card(tx + 12, '①', 'REPAIR CANVAS', '−6 MIN · train clock', st.repairChoice === 'repair');
+  card(tx + 182, '②', 'FLY TORN', '−0 MIN · tear may spread', st.repairChoice === 'fly-torn');
 
   // buttons
   const btn = (x, label, fill, ink) => {
@@ -1316,12 +1446,12 @@ function drawHelp() {
     '↑ / W climb · ↓ / S descend · ← → / A D bank to turn',
     'Shift / Ctrl — throttle up / down',
     'Space — flaps & air brake (slower, floatier, stops on ground)',
-    'C — chase / cockpit view · P — pause · M — sound · R — restart',
-    '',
+    'C — chase / cockpit view · G — go around · P — pause',
+    'M — sound · R — restart · 1/2 on result — repair / fly torn',
     'Thread each golden ring in order — dead centre pays best.',
-    'Mind the stall: below ~42 kt she drops her nose. Flaps help.',
-    'Land eastbound on the Port Aube runway, gentle and centred,',
-    'for the big bonus. Fuel is finite; the wind is from the NW.',
+    'Beat the 06:39 mail train: late mail pays local rate.',
+    'Canvas tears (rival wake, ring clips) — repairs cost minutes.',
+    'Land eastbound on runway 09, gentle and centred. Wind NW.',
   ];
   lines.forEach((l, i) => ctx.fillText(l, x + 44, y + 116 + i * 38));
   ctx.fillStyle = '#ffd98a'; ctx.font = 'bold 20px Georgia, serif';
@@ -1560,12 +1690,17 @@ function setupShot(name) {
     st.drop = { x: 350, y: 188, z: -650, vx: 2, vy: -7, vz: -3, age: 2.1 };
     st.speed = 41.7; st.throttle = 0.72; st.ringIdx = 1; st.vspeed = 0;
     st.fuel = 78; st.time = 107; st.score = 1250;
+    // one coherent run across all four shots: rival wake tore the
+    // canvas at 01:29; it stays torn through landing and debrief
+    st.parts = { canvas: 82, engine: 100, gear: 100, rigging: 94 };
+    syncDamage();
+    st.incidents = [{ time: '01:29', msg: 'Rival wake — canvas torn, holding' }];
     log = [
       { time: '00:00', msg: 'Engine started — rotary coughing awake' },
       { time: '00:12', msg: 'Mail aboard: 8 sacks for the islands' },
       { time: '00:31', msg: 'Wind NW 8 kt · dawn clear over Port Aube' },
       { time: '01:08', msg: '✉ Sack 1 delivered — GREAT!', hot: true },
-      { time: '01:29', msg: 'Lighthouse keeper waves from the gallery' },
+      { time: '01:29', msg: 'Rival wake — canvas torn, holding (82%)', hot: true },
       { time: '01:47', msg: 'Banking over the harbour — ring dead ahead', hot: true },
     ];
   } else if (name === 'cockpit') {
@@ -1574,13 +1709,17 @@ function setupShot(name) {
     Object.assign(st.pos, { x: 290, y: 300, z: -155 });
     st.hdg = 111 * DEG; st.roll = 0.08; st.pitch = 0.02;
     st.speed = 39; st.throttle = 0.66; st.ringIdx = 1; st.view = 'cockpit';
-    st.fuel = 74; st.time = 132; st.score = 1250;
+    st.fuel = 76; st.time = 132; st.score = 1250;
+    st.parts = { canvas: 82, engine: 100, gear: 100, rigging: 94 };
+    syncDamage();
+    st.incidents = [{ time: '01:29', msg: 'Rival wake — canvas torn, holding' }];
     st.morning = 1; // clear blue-gold morning: set variety vs dawn shots
     log = [
       { time: '00:00', msg: 'Engine started — rotary coughing awake' },
       { time: '00:31', msg: 'Wind NW 8 kt · dawn clear over Port Aube' },
       { time: '01:08', msg: '✉ Sack 1 delivered — GREAT!', hot: true },
-      { time: '01:52', msg: 'Gauges lit · oil pressure steady' },
+      { time: '01:29', msg: 'Rival wake — canvas torn, holding (82%)', hot: true },
+      { time: '01:52', msg: 'Gauges lit · tear not spreading' },
       { time: '02:12', msg: 'Ring in the sight · gauges lit amber', hot: true },
     ];
   } else if (name === 'landing') {
@@ -1590,6 +1729,9 @@ function setupShot(name) {
     st.hdg = 90 * DEG; st.roll = 0.03; st.pitch = -0.06;
     st.speed = 29.3; st.throttle = 0.24; st.ringIdx = 8;
     st.fuel = 31; st.time = 398; st.score = 9250; st.vspeed = -2.1;
+    st.parts = { canvas: 82, engine: 100, gear: 100, rigging: 94 };
+    syncDamage();
+    st.incidents = [{ time: '01:29', msg: 'Rival wake — canvas torn, holding' }];
     log = [
       { time: '05:41', msg: '✉ Sack 7 delivered — PERFECT! Next: HOMEWARD', hot: true },
       { time: '06:12', msg: '✉ All 8 sacks delivered! Land at Port Aube', hot: true },
@@ -1602,7 +1744,10 @@ function setupShot(name) {
     Object.assign(st.pos, { x: 120, y: 19, z: -760 });
     st.hdg = 90 * DEG; st.roll = 0; st.pitch = 0.01;
     st.speed = 0; st.throttle = 0.08; st.ringIdx = 8;
-    st.fuel = 62; st.time = 264; st.score = 9250; st.damage = 0;
+    st.fuel = 30; st.time = 412; st.score = 9250;
+    st.parts = { canvas: 82, engine: 100, gear: 100, rigging: 94 };
+    syncDamage();
+    st.incidents = [{ time: '01:29', msg: 'Rival wake — canvas torn, holding' }];
     st.ringBonus = 1750; st.chain = 4; st.landed = true;
     st.trace = Array.from({ length: 110 }, (_, i) => {
       const f = i / 109;
@@ -1614,7 +1759,7 @@ function setupShot(name) {
       };
     });
     st.trace[109] = { alt: 2, spd: 4 };
-    log = [{ time: '04:24', msg: '✉ Delivery complete — Port Aube', hot: true }];
+    log = [{ time: '06:52', msg: '✉ Delivery complete — train caught', hot: true }];
   }
   st.propAngle = 0.8;
   updateDerived(0);

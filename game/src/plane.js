@@ -256,6 +256,27 @@ export function drawChasePlane(ctx, W, H, st, t) {
   wing(ctx, cx, upperY, upperSpan, chordU, 20 * u, 4 * u, true, st.roll * 0.9);
   roundel(ctx, cx - upperSpan * 0.40, upperY - 8 * u, 44 * u);
   roundel(ctx, cx + upperSpan * 0.40, upperY - 8 * u, 44 * u);
+  // torn canvas (rival wake / ring clip): jagged slit + stitched patch
+  // on the left upper wing, loose flap fluttering in the slipstream
+  if (st.parts && st.parts.canvas < 95) {
+    const txp = cx - upperSpan * 0.30, typ = upperY + 2 * u;
+    const sev = (95 - st.parts.canvas) / 22 + 0.75;
+    poly(ctx, [
+      [txp - 34 * u * sev, typ], [txp - 12 * u * sev, typ - 9 * u * sev],
+      [txp + 8 * u * sev, typ - 3 * u], [txp + 36 * u * sev, typ - 11 * u * sev],
+      [txp + 22 * u * sev, typ + 5 * u], [txp - 2 * u, typ + 10 * u * sev],
+      [txp - 24 * u * sev, typ + 7 * u],
+    ], 'rgba(46,30,18,0.92)', 'rgba(90,55,25,0.9)', 2 * u);
+    const flap = Math.sin(t * 17) * 6 * u;
+    poly(ctx, [
+      [txp - 30 * u * sev, typ + 2 * u], [txp + 30 * u * sev, typ - 8 * u * sev],
+      [txp + 38 * u * sev, typ + 12 * u + flap], [txp - 18 * u * sev, typ + 16 * u + flap],
+    ], 'rgba(247,232,196,0.88)', 'rgba(120,82,42,0.8)', 1.6 * u);
+    for (let i = 0; i < 6; i++) { // repair stitches along the tear
+      const sx = txp + (-28 + i * 12) * u * sev;
+      line(ctx, sx, typ - 8 * u, sx + 5 * u, typ + 8 * u, '#9c2b22', 2.2 * u);
+    }
+  }
   // centre-section cutout + fuel cap
   ell(ctx, cx, upperY + 30 * u, 34 * u, 13 * u, LINEN_LO);
   ell(ctx, cx, upperY - 16 * u, 8 * u, 4.5 * u, BRASS, WOOD_DK, 1.5 * u);

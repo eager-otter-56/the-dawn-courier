@@ -248,9 +248,10 @@ function ledger(ctx, x, y, w, h, st, log) {
          entry.hot ? '#ffe9b0' : 'rgba(255,240,214,0.92)', 'left');
   });
   // airframe + fuel footer bars
-  bar(ctx, x + 16, y + h - 30, w - 32, 17, 1 - st.damage / 100,
-      st.damage > 55 ? '#e0523a' : '#7fc46a', 'AIRFRAME',
-      `${Math.max(0, Math.round(100 - st.damage))}%`);
+  const canvasPct = Math.round((st.parts || {}).canvas ?? 100);
+  bar(ctx, x + 16, y + h - 30, w - 32, 17, canvasPct / 100,
+      canvasPct < 70 ? '#e0523a' : canvasPct < 95 ? '#ffb347' : '#7fc46a',
+      'CANVAS', canvasPct < 95 ? `${canvasPct}% TORN` : `${canvasPct}%`);
 }
 
 function missionPanel(ctx, x, y, w, st) {
@@ -300,7 +301,7 @@ function sysBar(ctx, x, y, w, frac, color, label, val) {
 }
 
 function systemsPanel(ctx, x, y, w, st) {
-  const h = 218;
+  const h = 224;
   panel(ctx, x, y, w, h, 12);
   text(ctx, 'SYSTEMS', x + 14, y + 19, `bold 15px ${SANS}`, INK, 'left');
   text(ctx, st.fuel > 0 ? 'ENGINE RUN' : 'ENGINE OUT', x + w - 14, y + 19,
@@ -308,7 +309,7 @@ function systemsPanel(ctx, x, y, w, st) {
   const iw = w - 28;
   sysBar(ctx, x + 14, y + 42, iw, st.throttle, '#ffb347', 'THROTTLE',
          `${Math.round(st.throttle * 100)} %  RPM ${Math.round(st.rpm * 1450)}`);
-  sysBar(ctx, x + 14, y + 76, iw, st.fuel / 100, '#57c8d9', 'FUEL',
+  sysBar(ctx, x + 14, y + 72, iw, st.fuel / 100, '#57c8d9', 'FUEL',
          `${Math.round(st.fuel * 1.4)} L  ${(st.fuel / 16).toFixed(1)} MIN`);
   const chips = [['GEAR DOWN', true], [`FLAPS ${st.flaps ? '30°' : '0°'}`, !!st.flaps],
                  ['BRAKES', !!st.braking]];
@@ -316,19 +317,22 @@ function systemsPanel(ctx, x, y, w, st) {
   for (const [label, on] of chips) {
     ctx.font = `bold 12.5px ${SANS}`;
     const cw = ctx.measureText(label).width + 18;
-    ctx.beginPath(); ctx.roundRect(cxp, y + 98, cw, 22, 6);
+    ctx.beginPath(); ctx.roundRect(cxp, y + 94, cw, 22, 6);
     ctx.fillStyle = on ? 'rgba(87,217,119,0.22)' : 'rgba(255,246,224,0.08)'; ctx.fill();
     ctx.strokeStyle = on ? '#57d977' : 'rgba(255,246,224,0.35)'; ctx.lineWidth = 1.3; ctx.stroke();
-    text(ctx, label, cxp + cw / 2, y + 110, `bold 12.5px ${SANS}`, on ? '#b8ffc8' : 'rgba(255,246,224,0.6)');
+    text(ctx, label, cxp + cw / 2, y + 106, `bold 12.5px ${SANS}`, on ? '#b8ffc8' : 'rgba(255,246,224,0.6)');
     cxp += cw + 8;
   }
-  text(ctx, 'DAMAGE', x + 14, y + 136, `bold 12.5px ${SANS}`, AMBER, 'left');
-  const rows = [['ENGINE', st.damage * 0.7], ['AIRFRAME', st.damage], ['GEAR', st.damage * 1.25]];
-  rows.forEach(([label, dmg], i) => {
-    const pct = Math.max(0, Math.round(100 - dmg));
-    sysBar(ctx, x + 14, y + 152 + i * 22, iw, pct / 100,
-           pct > 70 ? '#57d977' : pct > 40 ? '#ffb347' : '#e0523a',
-           label, pct >= 99 ? 'OK' : `${pct}%`);
+  text(ctx, 'DAMAGE · REPAIRS COST MINUTES', x + 14, y + 130,
+       `bold 12px ${SANS}`, AMBER, 'left');
+  const q = st.parts || { canvas: 100, engine: 100, gear: 100, rigging: 100 };
+  const rows = [['CANVAS', q.canvas], ['ENGINE', q.engine],
+                ['GEAR', q.gear], ['RIGGING', q.rigging]];
+  rows.forEach(([label, cond], i) => {
+    const pct = Math.max(0, Math.round(cond));
+    sysBar(ctx, x + 14, y + 146 + i * 20, iw, pct / 100,
+           pct >= 95 ? '#57d977' : pct > 55 ? '#ffb347' : '#e0523a',
+           label, pct >= 99 ? 'OK' : label === 'CANVAS' ? `${pct}% TORN` : `${pct}%`);
   });
   return h;
 }
@@ -376,7 +380,7 @@ function statChips(ctx, x, y, st) {
   ctx.beginPath(); ctx.roundRect(x, y + 58, 362, 24, 7);
   ctx.fillStyle = 'rgba(9,13,28,0.88)'; ctx.fill();
   ctx.strokeStyle = 'rgba(255,190,110,0.5)'; ctx.lineWidth = 1.3; ctx.stroke();
-  text(ctx, '✉ Rotary engine · canvas wings · no radio — mail must go through',
+  text(ctx, '✉ Rotary engine · canvas wings · no radio',
        x + 10, y + 71, `bold 13px ${SERIF}`, '#ffd98a', 'left');
 }
 
@@ -419,7 +423,7 @@ function gaugeRow(ctx, W, H, st) {
     ['SPD KT', String(Math.round(st.spdKt)), st.spdKt / 140, '#57c8d9'],
     ['ALT FT', String(Math.round(st.altFt)), st.altFt / 2000, GOLD],
     ['CLIMB', (vs > 0 ? '+' : '') + vs, 0.5 + vs / 2400, '#9fe8b0'],
-    ['RPM', String(Math.round(st.rpm * 1600)), st.rpm, '#ffb347'],
+    ['RPM', String(Math.round(st.rpm * 1450)), st.rpm, '#ffb347'],
     ['FUEL L', String(Math.round(st.fuel * 1.4)), st.fuel / 100,
      st.fuel < 22 ? '#ff8a6a' : '#57c8d9'],
   ];
@@ -436,7 +440,7 @@ function gaugeRow(ctx, W, H, st) {
   }
   // key hints, small, right of the gauges
   const hints = ['↑↓ PITCH   ←→ BANK   SHIFT/CTRL THROTTLE',
-                 'SPACE FLAPS·BRAKE   C VIEW   R RESTART   H HELP'];
+                 'SPACE FLAPS·BRAKE   C VIEW   G GO AROUND   R RESTART'];
   hints.forEach((s, i) => {
     text(ctx, s, gx + 26, cy - 14 + i * 30, `bold 15px ${SANS}`,
          'rgba(255,240,214,0.92)', 'left');
@@ -456,7 +460,7 @@ function decisionStrip(ctx, W, st) {
   const fuelL = st.fuel * 1.4;
   const spare = fuelL - direct * 0.0045;
   const extra = Math.max(0, Math.round(via - direct));
-  const w = 272, x = W - 288, y = 478;
+  const w = 272, x = W - 288, y = 540;
   panel(ctx, x, y, w, 76, 12);
   text(ctx, 'ROUTE CHOICE', x + 14, y + 17, `bold 13px ${SANS}`, AMBER, 'left');
   text(ctx, `① DIRECT ${Math.round(direct).toLocaleString('en-US')} m`,
@@ -465,6 +469,57 @@ function decisionStrip(ctx, W, st) {
        x + w - 14, y + 40, `bold 14px ${SANS}`, spare >= 0 ? '#9fe8b0' : '#ff8a6a', 'right');
   text(ctx, `② VIA LIGHTHOUSE +${extra} m · SAFE`,
        x + 14, y + 63, `bold 15px ${SANS}`, '#ffe9b0', 'left');
+}
+
+// Mail-train deadline economy: takeoff 06:31, train 06:39. The bar
+// drains toward departure; late mail pays local rate only.
+function trainPlate(ctx, x, y, w, st) {
+  const left = st.trainLeft ?? 480;
+  const frac = Math.max(0, Math.min(1, left / 480));
+  const urgent = left < 105;
+  panel(ctx, x, y, w, 64, 12);
+  const mm = Math.floor(Math.abs(left) / 60), ss = Math.floor(Math.abs(left) % 60);
+  const clock = `${mm}:${String(ss).padStart(2, '0')}`;
+  text(ctx, '⚑ MAIL TRAIN 06:39', x + 14, y + 18, `bold 15px ${SANS}`, AMBER, 'left');
+  text(ctx, left >= 0 ? `${clock} LEFT` : `${clock} LATE`, x + w - 14, y + 18,
+       `bold 19px ${SANS}`, left < 0 ? '#ff8a6a' : urgent ? '#ffb347' : '#9fe8b0', 'right');
+  const bx = x + 14, bw = w - 28;
+  ctx.beginPath(); ctx.roundRect(bx, y + 34, bw, 13, 6);
+  ctx.fillStyle = 'rgba(255,246,224,0.14)'; ctx.fill();
+  if (frac > 0.01) {
+    ctx.beginPath(); ctx.roundRect(bx + 2, y + 36, (bw - 4) * frac, 9, 4);
+    ctx.fillStyle = urgent ? '#ff8a4a' : '#57d977'; ctx.fill();
+  }
+  for (const f of [0.25, 0.5, 0.75]) { // phase ticks
+    ctx.strokeStyle = 'rgba(10,8,20,0.85)'; ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(bx + bw * f, y + 33); ctx.lineTo(bx + bw * f, y + 48); ctx.stroke();
+  }
+  text(ctx, left >= 0 ? 'land in time: full rate · late: local rate only'
+                      : 'train gone — sacks at local rate',
+       x + 14, y + 57, `bold 11.5px ${SANS}`, 'rgba(255,240,214,0.85)', 'left');
+}
+
+// Final-approach decision card: go around (key G, ~2 min of train
+// clock) or continue with the sink you have.
+function goAroundCard(ctx, W, st) {
+  const w = 272, x = W - 288, y = 528;
+  const sink = Math.round(Math.abs(st.vspeed) * 197);
+  const left = st.trainLeft ?? 0;
+  const afterGA = left - 120;
+  const risky = sink > 650 || Math.abs(st.roll) > 0.3;
+  panel(ctx, x, y, w, 100, 12);
+  text(ctx, 'GO AROUND?', x + 14, y + 19, `bold 17px ${SANS}`,
+       risky ? '#ff9a7a' : GOLD, 'left');
+  text(ctx, `SINK ${sink} FPM`, x + w - 14, y + 19,
+       `bold 13px ${SANS}`, INK, 'right');
+  const fmt = (v) => `${v < 0 ? '−' : ''}${Math.floor(Math.abs(v) / 60)}:${String(Math.floor(Math.abs(v) % 60)).padStart(2, '0')}`;
+  text(ctx, `① [G] GO AROUND +2 MIN → ${fmt(afterGA)}${afterGA < 0 ? ' MISS' : ' LEFT'}`, 
+       x + 14, y + 46, `bold 14px ${SANS}`, risky ? '#9fe8b0' : '#ffe9b0', 'left');
+  text(ctx, `② CONTINUE — ${risky ? 'gear at risk' : 'gear safe'} · wind NW 8`,
+       x + 14, y + 70, `bold 14px ${SANS}`, risky ? '#ff9a7a' : '#9fe8b0', 'left');
+  text(ctx, 'canvas torn: crosswind will push her', x + 14, y + 90,
+       `bold 11.5px ${SANS}`, 'rgba(255,240,214,0.8)', 'left');
 }
 
 export function drawHUD(ctx, W, H, st, log, t) {
@@ -481,31 +536,28 @@ export function drawHUD(ctx, W, H, st, log, t) {
        `bold 30px ${SANS}`, GOLD);
 
   compass(ctx, W, st.hdgDeg);
-  banner(ctx, W, st, cockpit ? 118 : 0);
+  banner(ctx, W, st, 0);
 
   if (!cockpit) {
     missionPanel(ctx, 16, 84, 300, st);
     tape(ctx, 16, 352, 104, 258, st.spdKt, 10, 'SPD', 'KT',
          (v) => String(v), st.stall ? '#ff6a4a' : '#57c8d9');
-    panel(ctx, 132, 352, 104, 86, 12);
-    text(ctx, 'CLIMB', 184, 370, `bold 14px ${SANS}`, AMBER);
-    const vs = Math.round(st.vspeed * 197);
-    text(ctx, `${vs > 0 ? '+' : ''}${vs}`, 184, 398, `bold 27px ${SANS}`,
-         vs < -700 ? '#ff8a6a' : INK);
-    text(ctx, 'FT / MIN', 184, 422, `bold 11.5px ${SANS}`, 'rgba(255,217,160,0.85)');
-    horizon(ctx, 194, 516, 42, st);
-    text(ctx, `WIND ${st.windLabel}`, 184, 584, `bold 15px ${SANS}`, 'rgba(255,240,214,0.95)');
-    text(ctx, `STALL ${st.flaps ? 34 : 42} KT`, 184, 608, `bold 13.5px ${SANS}`, AMBER);
-    minimap(ctx, W - 252, 84, 236, 158, st, t);
-    systemsPanel(ctx, W - 288, 252, 272, st);
-    tape(ctx, W - 120, 562, 104, 132, st.altFt, 200, 'ALT', 'FT',
+    tape(ctx, 132, 352, 104, 258, st.altFt, 200, 'ALT', 'FT',
          (v) => v >= 1000 ? `${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : String(v), GOLD);
+    text(ctx, `WIND ${st.windLabel}`, 126, 634, `bold 15px ${SANS}`, 'rgba(255,240,214,0.95)');
+    text(ctx, `STALL ${st.flaps ? 34 : 42} KT`, 126, 658, `bold 13.5px ${SANS}`, AMBER);
+    trainPlate(ctx, W - 288, 84, 272, st);
+    minimap(ctx, W - 288, 156, 272, 128, st, t);
+    systemsPanel(ctx, W - 288, 292, 272, st);
+    if (st.finalApproach) goAroundCard(ctx, W, st);
     ledger(ctx, 392, H - 300, 392, 192, st, log);
     decisionStrip(ctx, W, st);
     gaugeRow(ctx, W, H, st);
   } else {
     statChips(ctx, 16, 84, st);
     ledger(ctx, 16, 178, 362, 202, st, log);
+    trainPlate(ctx, W - 288, 84, 272, st);
+    if (st.finalApproach) goAroundCard(ctx, W, st);
   }
 
   // warnings
