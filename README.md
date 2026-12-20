@@ -48,7 +48,9 @@ north-west when you line up on runway 09.
 - **A living archipelago at dawn**: sun glitter on the sea, islands with
   elevation shading, patchwork fields with hedgerows, a river, a harbour
   town with lit windows and a church spire, a sweeping lighthouse beam,
-  sailing boats, drifting clouds with ground shadows, and wheeling birds.
+  sailing boats, drifting clouds with ground shadows, wheeling birds,
+  a rival mail biplane circling the next ring, an observation balloon
+  over the harbour, and parachute mail drops on every ring pass.
 - **A real flight model**: heavy inertial controls, coordinated turns,
   stall with nose-drop, flap lift, ground-effect cushion, NW wind with
   gusts, fuel burn, airframe damage, and graded touchdown judgement
@@ -57,9 +59,12 @@ north-west when you line up on runway 09.
   tapes, compass strip, next-ring banner with distance and bearing arrow,
   a mail-route mission list with checkmarks, a systems panel (throttle,
   RPM, fuel, gear/flaps, damage bars), route-chart minimap, a readable
-  flight-log ledger, and a key-cap control bar.
+  flight-log ledger, a bottom row of round brass gauges (speed,
+  attitude, altitude, climb, RPM, fuel), and a route-choice readout
+  comparing the direct leg with the via-lighthouse detour and fuel spare.
 - **Delivery report**: after landing, a flight-recorder graph of altitude
-  and speed, a grade stamp, a pay-and-repairs ledger in credits, an
+  and speed, a giant grade stamp with a postmaster title, an itemised
+  pay-and-repairs ledger in credits (chain and fuel-reserve bonuses), an
   airframe report, and achievements for a clean round.
 - **Sound**: rotary engine putter tied to RPM, wind rush tied to airspeed,
   ring chimes and touchdown thuds — all synthesised with WebAudio.

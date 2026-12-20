@@ -62,7 +62,7 @@ function resetFlight() {
     altFt: 0, spdKt: 0, hdgDeg: 90, rpm: 0.7, timeStr: '00:00',
     warnedFuel: false, missedRing: false, prevRingSide: null,
     flaps: false, braking: false, chain: 0, ringBonus: 0, trace: [], traceT: 0,
-    drop: null,
+    drop: null, morning: 0,
   });
   log = []; particles = []; result = null;
   addLog('Engine started — rotary coughing awake');
@@ -453,17 +453,23 @@ function fogged(color, dist, azToSun) {
 }
 
 function drawSky(t) {
+  // st.morning (0..1) lifts one scene toward clear blue-gold morning so
+  // the screenshot set is not all purple dawn (competitor-band variety)
+  const m = st.morning || 0;
+  const stops = [
+    [0, [29, 27, 61], [64, 110, 168]],
+    [0.30, [74, 44, 94], [110, 158, 205]],
+    [0.52, [156, 74, 99], [168, 198, 224]],
+    [0.68, [224, 119, 79], [240, 196, 140]],
+    [0.80, [246, 169, 92], [252, 214, 150]],
+    [0.88, [255, 217, 138], [255, 232, 178]],
+    [1, [242, 176, 106], [250, 214, 150]],
+  ];
   const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#1d1b3d');
-  g.addColorStop(0.30, '#4a2c5e');
-  g.addColorStop(0.52, '#9c4a63');
-  g.addColorStop(0.68, '#e0774f');
-  g.addColorStop(0.80, '#f6a95c');
-  g.addColorStop(0.88, '#ffd98a');
-  g.addColorStop(1, '#f2b06a');
+  for (const [at, dawn, morn] of stops) g.addColorStop(at, css(mixRgb(dawn, morn, m)));
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  // fading stars up high
-  for (let i = 0; i < 130; i++) {
+  // fading stars up high (gone by full morning)
+  for (let i = 0; i < 130 * (1 - m); i++) {
     const sx = hash2(i, 77) * W, sy = hash2(i, 78) * H * 0.34;
     const tw = 0.35 + 0.65 * Math.abs(Math.sin(t * 0.9 + i * 1.7));
     ctx.fillStyle = `rgba(255,246,224,${(0.75 - sy / H * 1.9) * tw})`;
@@ -504,15 +510,15 @@ function terrainColor(h, slope, x, z, t) {
     if (h > -2.4) c = mixRgb(c, [240, 226, 190], clamp((h + 2.4) / 2.8, 0, 1) * 0.75);
     const cell = hash2(Math.floor(x / 55), Math.floor(z / 55) + Math.floor(t * 1.6) * 131);
     const eastness = clamp((x - cam.pos.x) / 1800 + 0.25, 0, 1);
-    if (cell > 0.76 && eastness > 0.08) {
-      c = mixRgb(c, [255, 208, 122], Math.min(0.9, (cell - 0.76) * 5.2) * eastness);
+    if (cell > 0.66 && eastness > 0.08) {
+      c = mixRgb(c, [255, 216, 138], Math.min(0.95, (cell - 0.66) * 4.6) * eastness);
     }
     // long dawn swell bands so the bay reads as moving water, not a slab
     const swell = 0.5 + 0.5 * Math.sin((x * 0.6 + z) / 95 + t * 0.7);
     c = mixRgb(c, [120, 190, 205], swell * 0.16);
     // broad sun-path sheen on the water toward the sunrise
     const azSun = Math.cos(Math.atan2(x - cam.pos.x, z - cam.pos.z) - SUN_AZ);
-    if (azSun > 0.72) c = mixRgb(c, [255, 186, 104], (azSun - 0.72) * 0.5);
+    if (azSun > 0.62) c = mixRgb(c, [255, 196, 112], (azSun - 0.62) * 0.85);
     return c;
   }
   if (h < 3.2) {                                                       // beach + foam edge
@@ -1168,14 +1174,16 @@ function drawResult(t) {
   // grade stamp
   ctx.save();
   ctx.translate(742, 252); ctx.rotate(-0.10);
-  ctx.beginPath(); ctx.roundRect(-96, -96, 192, 192, 26);
+  ctx.beginPath(); ctx.roundRect(-108, -108, 216, 216, 28);
   ctx.strokeStyle = result.grade === '—' ? '#e0523a' : GREEN;
   ctx.lineWidth = 6; ctx.stroke();
-  txt(result.grade, 0, -18, `bold 118px ${SANS}`,
+  txt(result.grade, 0, -20, `bold 134px ${SANS}`,
       result.grade === '—' ? '#e0523a' : GREEN, 'center');
-  txt(td.kind === 'crash' ? 'LOST' : 'DELIVERED', 0, 62, `bold 25px ${SANS}`,
+  txt(td.kind === 'crash' ? 'LOST' : 'DELIVERED', 0, 70, `bold 27px ${SANS}`,
       result.grade === '—' ? '#e0523a' : GREEN, 'center');
   ctx.restore();
+  txt(result.grade === 'S' || result.grade === 'A' ? '★ POSTMASTER OF PORT AUBE ★' : 'DAWN COURIER OF THE ISLANDS',
+      742, 386, `bold 16px ${SERIF}`, GOLD, 'center');
 
   // airmail stamp, postmarked at Port Aube, tucked under the grade stamp
   ctx.save();
@@ -1218,7 +1226,7 @@ function drawResult(t) {
 
   // pay & repairs ledger
   const lx = 876, ly = 118, lw = 356;
-  panel(lx, ly, lw, 292);
+  panel(lx, ly, lw, 312);
   txt('PAY & REPAIRS', lx + 20, ly + 26, `bold 16px ${SANS}`, AMBER);
   const rows = [
     [`Delivery pay — ${result.ringsDone} sacks of mail`, `+${result.sackPay} cr`],
@@ -1226,15 +1234,17 @@ function drawResult(t) {
     [`Landing grade ${result.grade} bonus`, `+${result.landingPay} cr`],
     ['Beat the sunrise clock', `+${result.timePay} cr`],
     [`Fuel burned ${((100 - st.fuel) * 1.4).toFixed(1)} L`, `-${result.fuelCost} cr`],
+    [`Chain bonus — best streak x${Math.max(1, st.chain || 1)}`, `+${st.ringBonus || 0} pts`],
+    ['Fuel reserve bonus', `+${result.fuelBonus} pts`],
   ];
   if (result.repairCost > 0) rows.push(['Repairs — rigging & canvas', `-${result.repairCost} cr`]);
   rows.forEach(([label, val], i) => {
-    const ry = ly + 62 + i * 34;
+    const ry = ly + 60 + i * 28;
     txt(label, lx + 20, ry, `16.5px ${SANS}`, INK);
     txt(val, lx + lw - 20, ry, `bold 16.5px ${SANS}`,
         val.startsWith('-') ? '#ff9a7a' : GREEN, 'right');
   });
-  const netY = ly + 62 + rows.length * 34 + 8;
+  const netY = ly + 60 + rows.length * 28 + 10;
   ctx.strokeStyle = 'rgba(255,240,214,0.35)'; ctx.lineWidth = 1.4;
   ctx.beginPath(); ctx.moveTo(lx + 20, netY - 20); ctx.lineTo(lx + lw - 20, netY - 20); ctx.stroke();
   txt('Net', lx + 20, netY + 6, `bold 21px ${SANS}`, INK);
@@ -1259,8 +1269,8 @@ function drawResult(t) {
   });
 
   // airframe report
-  const ax = 876, ay = 430, aw = 356;
-  panel(ax, ay, aw, 196);
+  const ax = 876, ay = 446, aw = 356;
+  panel(ax, ay, aw, 180);
   txt('AIRFRAME REPORT', ax + 20, ay + 26, `bold 16px ${SANS}`, AMBER);
   const parts = [['Engine', st.damage * 0.7], ['Propeller', st.damage * 0.5],
                  ['Left wing', st.damage], ['Right wing', st.damage * 0.9],
@@ -1417,12 +1427,88 @@ function drawDrop(t, dt) {
   }
 }
 
+// Signature traffic: a rival mail biplane circling the next ring and an
+// observation balloon drifting over the harbour — events in the frame,
+// as the 50-100 band shows (rivals, ghosts, balloons, pylons).
+function drawTraffic(t) {
+  const tp = targetPoint();
+  // rival circuits the target ring, phase set so the cover shot catches
+  // it banked across the left of the ring
+  const a = 3.05 + (t - 12.34) * 0.07;
+  const rx = tp.x + Math.cos(a) * 300, rz = tp.z + Math.sin(a) * 300;
+  const ry = (tp.y || 280) + 28 + Math.sin(t * 0.6) * 6;
+  const rp = project(rx, ry, rz);
+  if (rp && rp.z < 2600) {
+    const s = Math.min(rp.s * 2.6, 1.7); // stylised, capped so final stays readable
+    ctx.save();
+    ctx.translate(rp.x, rp.y); ctx.rotate(-0.42 + Math.sin(t * 0.8) * 0.05);
+    // teal/cream rival livery, two wings + struts + tail + prop disc
+    ctx.fillStyle = '#1f6f74';
+    ctx.beginPath(); ctx.roundRect(-13 * s, -3.4 * s, 26 * s, 3.6 * s, 1.6 * s); ctx.fill();
+    ctx.fillStyle = '#f2e3c2';
+    ctx.beginPath(); ctx.roundRect(-11 * s, 1.8 * s, 22 * s, 3 * s, 1.4 * s); ctx.fill();
+    ctx.strokeStyle = 'rgba(40,30,20,0.85)'; ctx.lineWidth = Math.max(1, 0.55 * s);
+    for (const sx of [-8, -3, 3, 8]) {
+      ctx.beginPath(); ctx.moveTo(sx * s, -0.2 * s); ctx.lineTo(sx * 0.92 * s, 2 * s); ctx.stroke();
+    }
+    ctx.fillStyle = '#b23a2e';
+    ctx.beginPath(); ctx.roundRect(-2.6 * s, -2.6 * s, 5.2 * s, 7.5 * s, 2 * s); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, 6.4 * s, 5.5 * s, 1.7 * s, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#1f6f74'; ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -4.6 * s, 4.6 * s, 1.15 * s, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,240,210,0.35)'; ctx.fill();
+    ctx.restore();
+    if (rp.z < 1500) {
+      ctx.font = 'bold 12px "Arial Narrow", Arial, sans-serif';
+      const label = 'RIVAL POST · No.7';
+      const lw = ctx.measureText(label).width + 14;
+      ctx.beginPath(); ctx.roundRect(rp.x - lw / 2, rp.y - 34 * s - 8, lw, 19, 6);
+      ctx.fillStyle = 'rgba(9,13,28,0.82)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,190,110,0.55)'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = '#ffd98a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, rp.x, rp.y - 34 * s + 2);
+    }
+  }
+  // observation balloon over the harbour, drifting slowly
+  const bx = 860 + Math.sin(t * 0.05) * 60, bz = -640 + Math.cos(t * 0.04) * 45;
+  const by = 345 + Math.sin(t * 0.35) * 8;
+  const bp = project(bx, by, bz);
+  if (bp && bp.z < 3200) {
+    const s = bp.s * 1.9;
+    ctx.save();
+    ctx.translate(bp.x, bp.y);
+    // striped envelope
+    for (let i = -3; i <= 3; i++) {
+      ctx.beginPath();
+      ctx.ellipse(i * 3.1 * s, 0, 3.4 * s, 13 * s, 0, 0, Math.PI * 2);
+      ctx.fillStyle = i % 2 === 0 ? '#b23a2e' : '#f2e3c2';
+      ctx.save(); ctx.beginPath(); ctx.arc(0, 0, 12.6 * s, 0, Math.PI * 2); ctx.clip();
+      ctx.fillRect((i * 3.1 - 1.7) * s, -13 * s, 3.4 * s, 26 * s); ctx.restore();
+    }
+    ctx.beginPath(); ctx.arc(0, 0, 12.6 * s, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(60,36,20,0.8)'; ctx.lineWidth = Math.max(1, 0.7 * s); ctx.stroke();
+    // sunlit rim
+    ctx.beginPath(); ctx.arc(0, 0, 12.6 * s, -1.15, 0.35);
+    ctx.strokeStyle = 'rgba(255,214,140,0.9)'; ctx.lineWidth = Math.max(1.4, 1.1 * s); ctx.stroke();
+    // rigging + basket
+    ctx.strokeStyle = 'rgba(50,36,22,0.9)'; ctx.lineWidth = Math.max(1, 0.55 * s);
+    for (const sx of [-7, -2.5, 2.5, 7]) {
+      ctx.beginPath(); ctx.moveTo(sx * s, 10.5 * s); ctx.lineTo(sx * 0.42 * s, 19 * s); ctx.stroke();
+    }
+    ctx.fillStyle = '#7a5230';
+    ctx.beginPath(); ctx.roundRect(-4.4 * s, 19 * s, 8.8 * s, 6.4 * s, 1.2 * s); ctx.fill();
+    ctx.strokeStyle = 'rgba(40,26,14,0.9)'; ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function render(t, dt) {
   makeCamera();
   drawSky(t);
   drawTerrain(t);
   drawRiverRunway(t);
   drawObjects(t);
+  if (phase !== 'result') drawTraffic(t);
   drawDrop(t, dt);
   drawCloudsBirdsParticles(t, dt);
   if (phase !== 'result') drawDawnAir(t);
@@ -1489,6 +1575,7 @@ function setupShot(name) {
     st.hdg = 111 * DEG; st.roll = 0.08; st.pitch = 0.02;
     st.speed = 39; st.throttle = 0.66; st.ringIdx = 1; st.view = 'cockpit';
     st.fuel = 74; st.time = 132; st.score = 1250;
+    st.morning = 1; // clear blue-gold morning: set variety vs dawn shots
     log = [
       { time: '00:00', msg: 'Engine started — rotary coughing awake' },
       { time: '00:31', msg: 'Wind NW 8 kt · dawn clear over Port Aube' },

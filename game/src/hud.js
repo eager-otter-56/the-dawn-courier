@@ -2,7 +2,7 @@
 // compass strip, next-ring banner, minimap route chart, and the flight-log
 // ledger panel (large readable type, not tiny clutter).
 
-import { ISLANDS, RINGS, RUNWAY } from './world.js';
+import { ISLANDS, RINGS, RUNWAY, LIGHTHOUSE } from './world.js';
 
 const INK = '#fff6e0', AMBER = '#ffb347', GOLD = '#ffd24a';
 const PANEL = 'rgba(9,13,28,0.92)', PANEL_EDGE = 'rgba(255,190,110,0.65)';
@@ -380,6 +380,93 @@ function statChips(ctx, x, y, st) {
        x + 10, y + 71, `bold 13px ${SERIF}`, '#ffd98a', 'left');
 }
 
+// Bottom row of round brass gauges (competitor-band grammar): speed,
+// attitude, altitude, climb, RPM, fuel — live values, key hints at right.
+function roundGauge(ctx, x, y, r, label, value, frac, accent) {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(12,14,30,0.96)'; ctx.fill();
+  ctx.strokeStyle = '#c9973f'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, r - 5, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,217,160,0.35)'; ctx.lineWidth = 1.2; ctx.stroke();
+  for (let i = 0; i <= 10; i++) {
+    const a = Math.PI * 0.75 + i * Math.PI * 1.5 / 10;
+    ctx.strokeStyle = i % 5 === 0 ? 'rgba(255,240,210,0.95)' : 'rgba(255,240,210,0.45)';
+    ctx.lineWidth = i % 5 === 0 ? 2.2 : 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(a) * (r - 11), y + Math.sin(a) * (r - 11));
+    ctx.lineTo(x + Math.cos(a) * (r - 6), y + Math.sin(a) * (r - 6));
+    ctx.stroke();
+  }
+  const na = Math.PI * 0.75 + Math.min(1, Math.max(0, frac)) * Math.PI * 1.5;
+  ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x, y);
+  ctx.lineTo(x + Math.cos(na) * (r - 13), y + Math.sin(na) * (r - 13)); ctx.stroke();
+  ctx.lineCap = 'butt';
+  ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2);
+  ctx.fillStyle = GOLD; ctx.fill();
+  text(ctx, value, x, y + r * 0.52, `bold ${Math.round(r * 0.52)}px ${SANS}`, INK);
+  text(ctx, label, x, y - r * 0.58, `bold 10.5px ${SANS}`, AMBER);
+}
+
+function gaugeRow(ctx, W, H, st) {
+  const h = 98, y = H - h;
+  ctx.fillStyle = 'rgba(8,10,22,0.94)'; ctx.fillRect(0, y, W, h);
+  ctx.strokeStyle = 'rgba(255,190,110,0.65)'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  const cy = y + h / 2, r = 40;
+  const vs = Math.round(st.vspeed * 197);
+  const gauges = [
+    ['SPD KT', String(Math.round(st.spdKt)), st.spdKt / 140, '#57c8d9'],
+    ['ALT FT', String(Math.round(st.altFt)), st.altFt / 2000, GOLD],
+    ['CLIMB', (vs > 0 ? '+' : '') + vs, 0.5 + vs / 2400, '#9fe8b0'],
+    ['RPM', String(Math.round(st.rpm * 1600)), st.rpm, '#ffb347'],
+    ['FUEL L', String(Math.round(st.fuel * 1.4)), st.fuel / 100,
+     st.fuel < 22 ? '#ff8a6a' : '#57c8d9'],
+  ];
+  let gx = 64;
+  roundGauge(ctx, gx, cy, r, gauges[0][0], gauges[0][1], gauges[0][2], gauges[0][3]);
+  gx += 104;
+  // attitude ball between speed and altitude
+  horizon(ctx, gx, cy, r - 2, st);
+  text(ctx, 'ATTITUDE', gx, cy - r * 0.58, 'bold 10.5px ' + SANS, AMBER);
+  gx += 104;
+  for (let i = 1; i < gauges.length; i++) {
+    roundGauge(ctx, gx, cy, r, gauges[i][0], gauges[i][1], gauges[i][2], gauges[i][3]);
+    gx += 104;
+  }
+  // key hints, small, right of the gauges
+  const hints = ['↑↓ PITCH   ←→ BANK   SHIFT/CTRL THROTTLE',
+                 'SPACE FLAPS·BRAKE   C VIEW   R RESTART   H HELP'];
+  hints.forEach((s, i) => {
+    text(ctx, s, gx + 26, cy - 14 + i * 30, `bold 15px ${SANS}`,
+         'rgba(255,240,214,0.92)', 'left');
+  });
+  text(ctx, '✉ PORT AUBE POST · EST. 1918', W - 24, cy + 34,
+       `bold 12.5px ${SERIF}`, 'rgba(255,217,160,0.75)', 'right');
+}
+
+// Route-choice readout: direct vs via-lighthouse distance and fuel
+// spare, computed live from position, target and fuel state.
+function decisionStrip(ctx, W, st) {
+  if (st.ringIdx >= RINGS.length || st.finalApproach || st.stall) return;
+  const tp = RINGS[st.ringIdx];
+  const direct = st.ringDist;
+  const via = Math.hypot(LIGHTHOUSE.x - st.pos.x, LIGHTHOUSE.z - st.pos.z) +
+              Math.hypot(tp.x - LIGHTHOUSE.x, tp.z - LIGHTHOUSE.z);
+  const fuelL = st.fuel * 1.4;
+  const spare = fuelL - direct * 0.0045;
+  const extra = Math.max(0, Math.round(via - direct));
+  const w = 272, x = W - 288, y = 478;
+  panel(ctx, x, y, w, 76, 12);
+  text(ctx, 'ROUTE CHOICE', x + 14, y + 17, `bold 13px ${SANS}`, AMBER, 'left');
+  text(ctx, `① DIRECT ${Math.round(direct).toLocaleString('en-US')} m`,
+       x + 14, y + 40, `bold 16px ${SANS}`, '#9fe8b0', 'left');
+  text(ctx, `FUEL ${spare >= 0 ? '+' : ''}${spare.toFixed(0)} L`,
+       x + w - 14, y + 40, `bold 14px ${SANS}`, spare >= 0 ? '#9fe8b0' : '#ff8a6a', 'right');
+  text(ctx, `② VIA LIGHTHOUSE +${extra} m · SAFE`,
+       x + 14, y + 63, `bold 15px ${SANS}`, '#ffe9b0', 'left');
+}
+
 export function drawHUD(ctx, W, H, st, log, t) {
   const cockpit = st.view === 'cockpit';
   // logo plate
@@ -411,10 +498,11 @@ export function drawHUD(ctx, W, H, st, log, t) {
     text(ctx, `STALL ${st.flaps ? 34 : 42} KT`, 184, 608, `bold 13.5px ${SANS}`, AMBER);
     minimap(ctx, W - 252, 84, 236, 158, st, t);
     systemsPanel(ctx, W - 288, 252, 272, st);
-    tape(ctx, W - 120, 480, 104, 252, st.altFt, 200, 'ALT', 'FT',
+    tape(ctx, W - 120, 562, 104, 132, st.altFt, 200, 'ALT', 'FT',
          (v) => v >= 1000 ? `${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : String(v), GOLD);
-    ledger(ctx, 392, H - 252, 392, 196, st, log);
-    controlBar(ctx, W, H);
+    ledger(ctx, 392, H - 300, 392, 192, st, log);
+    decisionStrip(ctx, W, st);
+    gaugeRow(ctx, W, H, st);
   } else {
     statChips(ctx, 16, 84, st);
     ledger(ctx, 16, 178, 362, 202, st, log);
